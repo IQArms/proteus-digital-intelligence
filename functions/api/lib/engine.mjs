@@ -9,8 +9,8 @@
 //
 // Failed searches are recorded as failed; they are never replaced by AI-written findings.
 // This module never writes `review.*` (human governance lives in review.mjs).
-import { createHash } from 'node:crypto';
-import { getJson, putJson, keys, newId, audit } from './store.mjs';
+import { createHash, randomUUID } from 'node:crypto';
+import { getJson, getJsonWithEtag, putJson, writeJson, keys, newId, audit, ConcurrentModificationError } from './store.mjs';
 import { scanOfficialSite } from './site-scan.mjs';
 import { retrievePage, robotsCache } from './fetcher.mjs';
 import { canonicalUrl, hostOf, registrableDomain, decodeEntities } from './urls.mjs';
@@ -68,13 +68,15 @@ export async function startRun(org, user, settings, lang) {
     sealed: false, sealedAt: null, integrity: null,
   };
   await Promise.all([
-    putJson(keys.run(org.id, run.id), run),
+    writeJson(keys.run(org.id, run.id), run, { createOnly: true }),
     putJson(keys.evidence(org.id, run.id), []),
     putJson(keys.sources(org.id, run.id), []),
     putJson(keys.hypotheses(org.id, run.id), []),
     putJson(keys.passages(org.id, run.id), {}),
   ]);
-  await putJson(keys.org(org.id), { ...org, lastRunId: run.id, lastRunAt: run.createdAt });
+  const orgDoc = await getJsonWithEtag(keys.org(org.id));
+  try { await writeJson(keys.org(org.id), { ...orgDoc.value, lastRunId: run.id, lastRunAt: run.createdAt }, { etag: orgDoc.etag }); }
+  catch (e) { if (e instanceof ConcurrentModificationError) throw new Error('Organization changed while creating the research run'); throw e; }
   await audit(org.id, user, 'research_run_started', { runId: run.id, categories: run.config.categories, methodologyVersion: METHODOLOGY_VERSION, taxonomyVersion: run.taxonomy.version });
   return run;
 }
@@ -465,7 +467,8 @@ function seal(run, data) {
 
 export async function runNextStep(org, runId, settings, user) {
   const runKey = keys.run(org.id, runId);
-  const run = await getJson(runKey);
+  const runDoc = await getJsonWithEtag(runKey);
+  const run = runDoc.value;
   if (!run) throw new Error('Run not found');
   if (run.status !== 'running' || isLegacyRun(run)) return run;
   const busy = run.steps.find((s) => s.status === 'running' && Date.now() - Date.parse(s.startedAt) < STEP_LOCK_MS);
@@ -475,7 +478,10 @@ export async function runNextStep(org, runId, settings, user) {
 
   step.status = 'running';
   step.startedAt = new Date().toISOString();
-  await putJson(runKey, run);
+  step.lock = { lockId: randomUUID(), ownerId: user?.id || 'request', acquiredAt: step.startedAt, expiresAt: new Date(Date.now() + STEP_LOCK_MS).toISOString(), stepId: step.id, runId };
+  const lockId = step.lock.lockId;
+  try { await writeJson(runKey, run, { etag: runDoc.etag }); }
+  catch (e) { if (e instanceof ConcurrentModificationError) throw new Error('This research step is already being processed by another request.'); throw e; }
 
   const [evidence, sources, hypotheses, passages] = await Promise.all([
     getJson(keys.evidence(org.id, runId), []), getJson(keys.sources(org.id, runId), []),
@@ -521,11 +527,11 @@ export async function runNextStep(org, runId, settings, user) {
     putJson(keys.sources(org.id, runId), sources),
     putJson(keys.hypotheses(org.id, runId), hypotheses),
     putJson(keys.passages(org.id, runId), passages),
-    putJson(runKey, run),
+    (async () => { const latest = await getJsonWithEtag(runKey); const current = latest.value?.steps?.find((s) => s.id === step.id); if (!current || current.lock?.lockId !== lockId || latest.value.sealed) throw new Error('Research step ownership was lost.'); await writeJson(runKey, run, { etag: latest.etag }); })(),
   ]);
   if (snapshot) {
-    const existing = await getJson(keys.snapshot(org.id, runId));
-    if (!existing) await putJson(keys.snapshot(org.id, runId), { runId, orgId: org.id, sealedAt: run.sealedAt, methodologyVersion: run.methodologyVersion, taxonomyVersion: run.taxonomy.version, integrity: run.integrity, ...snapshot });
+    try { await writeJson(keys.snapshot(org.id, runId), { runId, orgId: org.id, sealedAt: run.sealedAt, methodologyVersion: run.methodologyVersion, taxonomyVersion: run.taxonomy.version, integrity: run.integrity, ...snapshot }, { createOnly: true }); }
+    catch (e) { if (!(e instanceof ConcurrentModificationError)) throw e; }
     await audit(org.id, user, 'research_run_sealed', { runId, integrity: run.integrity.researchOutput, counts: run.integrity.counts });
   }
   await audit(org.id, user, 'research_step', { runId, step: step.id, status: step.status, error: step.error || null, stats: step.stats });
@@ -533,7 +539,8 @@ export async function runNextStep(org, runId, settings, user) {
 }
 
 export async function retryStep(org, runId, stepId, user) {
-  const run = await getJson(keys.run(org.id, runId));
+  const runDoc = await getJsonWithEtag(keys.run(org.id, runId));
+  const run = runDoc.value;
   if (!run || isLegacyRun(run)) throw new Error('Historical runs are read-only');
   if (run.sealed) throw new Error('This research run is sealed and immutable. Start a new research run instead.');
   const step = run.steps.find((s) => s.id === stepId);
@@ -542,7 +549,8 @@ export async function retryStep(org, runId, stepId, user) {
   delete step.error;
   if (step.type === 'discovery') { const ana = run.steps.find((s) => s.id === `ana:${step.categoryId}`); if (ana) ana.status = 'pending'; }
   run.status = 'running';
-  await putJson(keys.run(org.id, runId), run);
+  try { await writeJson(keys.run(org.id, runId), run, { etag: runDoc.etag }); }
+  catch (e) { if (e instanceof ConcurrentModificationError) throw new Error('Research run changed concurrently. Please reload and try again.'); throw e; }
   await audit(org.id, user, 'research_step_retry', { runId, step: stepId });
   return run;
 }
