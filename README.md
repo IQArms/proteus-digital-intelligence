@@ -1,0 +1,44 @@
+# PROTEUS 2035 · Digital Intelligence & Evidence Discovery Engine
+
+Pillar 2 of the PROTEUS 2035 Ecosystem Platform: independent, evidence-based research into the
+publicly observable digital capabilities of organizations. It does not replace or modify the
+Pillar 1 self-assessment system; it is independently deployable and integrates through a
+read-only API and structured exports.
+
+**Status: Phase 1.1** (methodology `pillar2-discovery/1.1`): organization-wide public discovery with identity matching,
+verbatim quote verification, evidence admission/quarantine/hypotheses, layered human review, sealed immutable runs.
+Phase 1 MVP: Organization registration, real public research (official website observation +
+search-grounded web research), evidence repository with provenance, capability map, human review,
+report (print/PDF), JSON and CSV export, audit trail, HU/EN interface.
+
+| Document | Contents |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, research workflow, design rules, phase roadmap |
+| [docs/DATA_MODEL.md](docs/DATA_MODEL.md) | Entities and fields, evidence semantics, storage layout |
+| [docs/schema.sql](docs/schema.sql) | Equivalent PostgreSQL schema for migration |
+| [docs/API.md](docs/API.md) | HTTP API reference |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Environment, deployment, OpenKBS dependencies, self-hosting |
+| [docs/INTEGRATION.md](docs/INTEGRATION.md) | PROTEUS 2035 integration interface and field mapping |
+| [docs/LONGITUDINAL.md](docs/LONGITUDINAL.md) | Digital evolution tracking: data model, comparison categories, governance (not implemented) |
+
+```
+functions/api/          Backend (Node.js 24, no npm dependencies)
+  index.mjs             HTTP handler, action routing, permissions
+  lib/store.mjs         JSON document store (S3) + audit trail
+  lib/auth.mjs          Tokens and roles
+  lib/categories.mjs    Default capability categories and settings
+  lib/site-scan.mjs     Passive official-website observation (robots.txt-aware)
+  lib/search.mjs        Gemini calls: discovery (links only), quoted extraction, semantic check, synthesis
+  lib/discovery.mjs     Identity, query plan, source typing, identity matching, passages
+  lib/fetcher.mjs       Page retrieval, robots.txt
+  lib/urls.mjs          URL/HTML utilities, page dates and language
+  lib/validate.mjs      Quote verification, stage/date rules, admission
+  lib/quality.mjs       Incomplete/scope/regulatory/duplicate/contradiction rules
+  lib/review.mjs        Human review layers (only writer of review fields)
+  test/                 Node tests on synthetic data (npm test)
+  lib/engine.mjs        Research run orchestration, provenance, dedup, flags
+  lib/profile.mjs       Capability map, JSON/CSV export
+site/                   Frontend (plain ES modules, no build step)
+  js/locales/{en,hu}.js Translations
+docs/                   Documentation
+```

@@ -1,0 +1,47 @@
+# Deployment & portability
+
+## Current deployment (OpenKBS)
+
+```bash
+openkbs deploy            # storage (declared in openkbs.json)
+openkbs fn deploy api     # backend; reads functions/api/.env
+openkbs site deploy       # frontend from ./site
+```
+
+After the first function deploy, put the printed function URL into `site/js/config.js` (`API_BASE`).
+The frontend calls the function URL directly (not via the CDN path) because a research step can take
+up to ~150 s, more than the CDN origin timeout.
+
+## Environment variables
+
+| Variable | Source | Purpose |
+|---|---|---|
+| `ADMIN_ACCESS_KEY` | `functions/api/.env` (secret, never committed) | Bootstrap Platform Administrator token |
+| `STORAGE_BUCKET` | injected by OpenKBS | S3 bucket for JSON documents |
+| `OPENKBS_API_KEY` | injected by OpenKBS | Auth for the AI proxy |
+| `AWS_REGION` | Lambda runtime | S3 client region |
+
+Function settings: Node.js 24, 512 MB, timeout 240 s (a discovery step may make 2 search attempts of up to 75 s each and then retrieves several pages; `STEP_LOCK_MS` in engine.mjs must stay above it). Deploy: `openkbs fn deploy api -t 240 -m 512`.
+
+## Dependency inventory
+
+* Backend: Node.js ≥ 20 built-ins (`fetch`, `crypto`) and `@aws-sdk/client-s3` (provided by the Lambda
+  runtime; add it to `package.json` when self-hosting). No other packages.
+* Frontend: none. Fonts from Google Fonts (IBM Plex, open licence), which can be self-hosted.
+* External services: Google Gemini API with Google Search grounding (through the OpenKBS AI proxy).
+* Tests (46, incl. `test/v12.test.mjs`): `cd functions/api && npm test` (Node test runner, in-memory store `STORE_BACKEND=memory`, synthetic data, no network).
+
+## OpenKBS-specific functionality
+
+| What | Where | Replacement when self-hosting |
+|---|---|---|
+| AI proxy `proxy.openkbs.com` + `OPENKBS_API_KEY` | `lib/search.mjs` (`PROXY`, `gemini()`, `prices()`) | Call `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key=GOOGLE_API_KEY` with the same request body; credit estimation becomes your own price table |
+| Lambda function URL event format | `index.mjs` `handler` | Wrap `handler` in a 10-line Express/Fastify adapter (map `req.body` → `event.body`, headers) or deploy to any AWS Lambda |
+| S3 bucket via `STORAGE_BUCKET` | `lib/store.mjs` | Any S3-compatible store (AWS S3, MinIO, Ceph): set endpoint/credentials in `S3Client`; or swap `store.mjs` for a PostgreSQL implementation using `docs/schema.sql` |
+| Static hosting + CDN | `site/` | Any static web server with SPA fallback to `/index.html` |
+
+## Data export
+
+* Per research run: JSON (complete) and CSV (evidence) from the Report screen or the `export` action.
+* Whole dataset: copy the `data/` prefix of the bucket (`openkbs storage download` per key, or any S3
+  tool when self-hosted). Every file is plain JSON described in `DATA_MODEL.md`.
