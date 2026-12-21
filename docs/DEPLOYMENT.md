@@ -45,3 +45,6 @@ Function settings: Node.js 24, 512 MB, timeout 240 s (a discovery step may make 
 * Per research run: JSON (complete) and CSV (evidence) from the Report screen or the `export` action.
 * Whole dataset: copy the `data/` prefix of the bucket (`openkbs storage download` per key, or any S3
   tool when self-hosted). Every file is plain JSON described in `DATA_MODEL.md`.
+## Storage concurrency
+
+The OpenKBS S3-compatible store must support `If-Match` and `If-None-Match: *`. Configure no additional database. Conditional writes protect individual JSON objects; they do not create multi-object transactions. If a multi-object step fails after supporting data is written but before the run record is conditionally committed, the run remains incomplete and the retained objects require operator review or a documented recovery action. Never delete historical sealed data as an automatic recovery step.

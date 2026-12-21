@@ -36,3 +36,6 @@ curl -s -X POST "$API_BASE" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: 
 
 Review actions apply only to sealed 1.1 runs: historical 1.0 runs and unfinished runs answer 409. `runRetryStep` on a sealed
 or historical run answers 409. Every review action requires a justification and is written to the audit trail.
+# Concurrency conflicts
+
+Conditional write conflicts return HTTP 409 with an error code of `CONCURRENT_MODIFICATION`. The response does not expose ETags, storage paths, or credentials. Review conflicts instruct the operator to reload the latest record; research-step conflicts instruct the operator that another request is processing the step. Human review decisions are never automatically overwritten.

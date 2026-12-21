@@ -134,3 +134,8 @@ The run sealing workflow is unchanged.
   reason, searchTitle }`. Step stats add `excluded` (count). The JSON export carries `coverage`.
 * **Sealed runs in the UI.** "Retry step" is not shown on sealed runs; a HU/EN notice explains that
   the run is immutable and that a new run is needed to fill a gap (the API already refused).
+## Concurrency and conditional writes
+
+Mutable JSON objects use the storage object's ETag as an optimistic concurrency token. Reads that participate in an update use `getJsonWithEtag`; writes use `If-Match` (or `If-None-Match: *` for create-only objects). A stale conditional write is surfaced as application-level `CONCURRENT_MODIFICATION` / HTTP 409 and must not overwrite newer data. Legacy documents do not need revision metadata: their current S3 ETag is the initial token.
+
+S3 does not provide a transaction across multiple objects. For multi-object research steps, supporting objects may be written before the run record. The run record is the completion marker and is written last. Partial supporting objects are retained for diagnosis and recovery; they are not silently deleted or treated as a completed run.
