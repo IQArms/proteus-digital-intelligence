@@ -195,7 +195,7 @@ function quoteHaystack(page, quoteIn) {
 
 // ---------- Steps ----------
 async function stepSite(run, ctx, settings, data) {
-  const res = await scanOfficialSite(ctx.website, { maxPages: run.config.maxSitePages, limitations: run.limitations });
+  const res = await (ctx.deps?.retrieveProvider || scanOfficialSite)(ctx.website, { maxPages: run.config.maxSitePages, limitations: run.limitations });
   ctx.identity = buildIdentity(ctx.org, res.home);
   run.identity = ctx.identity;
   const byUrl = new Map();
@@ -233,7 +233,7 @@ async function stepDiscovery(run, ctx, step, data) {
   }
   let d;
   try {
-    d = await discover(items.map((q) => q.query), { model: run.config.discoveryModel });
+    d = await (ctx.deps?.searchProvider?.discover || discover)(items.map((q) => q.query), { model: run.config.discoveryModel });
   } catch (e) {
     const unavailable = e instanceof ResearchUnavailableError;
     items.forEach((q) => { q.status = unavailable ? 'service_unavailable' : 'failed'; q.error = String(e.message).slice(0, 300); });
@@ -282,7 +282,8 @@ async function stepDiscovery(run, ctx, step, data) {
   for (let i = 0; pick.length < n && (i < off.length || i < own.length); i++) { if (off[i]) take(off[i]); if (own[i]) take(own[i]); }
   cov.selected = pick.length;
   const allowed = robotsCache();
-  const results = await Promise.all(pick.map(async (l) => ({ l, ...(await retrievePage(l.url, { allowed, timeoutMs: 8000 })) })));
+  const retrieve = ctx.deps?.retrieveProvider || retrievePage;
+  const results = await Promise.all(pick.map(async (l) => ({ l, ...(await retrieve(l.url, { allowed, timeoutMs: 8000 })) })));
   for (const { l, retrieval, page } of results) {
     if (page && seen.has(page.url)) continue; // redirect to an already-known page
     const linkedFromOfficial = ctx.identity.profiles.some((p) => canonicalUrl(p) === (page?.url || l.url));
@@ -320,7 +321,7 @@ async function stepAnalysis(run, ctx, step, data, settings) {
   const refs = pending.map(([id, p], i) => ({ ref: `S${i + 1}`, sourceId: id, url: p.url, title: p.title, text: p.text }));
   let a;
   try {
-    a = await analyzePages(ctx.identity, cats, refs, { model: run.config.analysisModel, lang: run.lang });
+    a = await (ctx.deps?.searchProvider?.analyzePages || analyzePages)(ctx.identity, cats, refs, { model: run.config.analysisModel, lang: run.lang });
   } catch (e) {
     cov.status = e instanceof ResearchUnavailableError ? 'service_unavailable' : 'failed';
     cov.note = String(e.message).slice(0, 300);
@@ -371,7 +372,7 @@ async function stepAnalysis(run, ctx, step, data, settings) {
   else if (toCheck.length && overBudget(run, 0.4)) semNote = 'Semantic validation skipped: run credit limit reached.';
   else if (toCheck.length) {
     try {
-      const v = await semanticValidate(toCheck.map((c, i) => ({ id: `F${i + 1}`, quote: c.rec.quote, statement: c.rec.finding })), { model: run.config.validationModel });
+      const v = await (ctx.deps?.searchProvider?.semanticValidate || semanticValidate)(toCheck.map((c, i) => ({ id: `F${i + 1}`, quote: c.rec.quote, statement: c.rec.finding })), { model: run.config.validationModel });
       addUsage(run, step.id, 'semantic_validation', run.config.validationModel, v);
       toCheck.forEach((c, i) => { const r = v.results.find((x) => x.id === `F${i + 1}`); if (r) sem.set(c.rec.id, r); });
     } catch (e) { semNote = `Semantic validation unavailable: ${String(e.message).slice(0, 200)}`; }
@@ -411,7 +412,7 @@ async function stepConsolidate(run, ctx, step, data, settings, org) {
   const admitted = () => evidence.filter((e) => e.admission.status === 'evidence');
   if (admitted().length && !overBudget(run, 0.4)) {
     try {
-      const syn = await synthesize(org, admitted(), { model: run.config.synthesisModel, lang: run.lang });
+      const syn = await (ctx.deps?.searchProvider?.synthesize || synthesize)(org, admitted(), { model: run.config.synthesisModel, lang: run.lang });
       addUsage(run, step.id, 'synthesis', run.config.synthesisModel, syn);
       for (const c of syn.conflicts) {
         if (!Array.isArray(c.ids) || c.ids.length < 2 || !c.ids.every((id) => evidence.some((e) => e.id === id))) continue;
@@ -465,7 +466,7 @@ function seal(run, data) {
   return content;
 }
 
-export async function runNextStep(org, runId, settings, user) {
+export async function runNextStep(org, runId, settings, user, deps = {}) {
   const runKey = keys.run(org.id, runId);
   const runDoc = await getJsonWithEtag(runKey);
   const run = runDoc.value;
@@ -491,7 +492,7 @@ export async function runNextStep(org, runId, settings, user) {
   const data = { evidence, sources, hypotheses, passages };
   const ctx = {
     org, orgId: org.id, runId, website: org.website, orgDomain: registrableDomain(hostOf(org.website)),
-    identity: run.identity, taxonomyVersion: run.taxonomy.version,
+    identity: run.identity, taxonomyVersion: run.taxonomy.version, deps,
   };
   const before = { ev: evidence.length, src: sources.length, hyp: hypotheses.length };
 

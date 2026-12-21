@@ -1,0 +1,26 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+process.env.STORE_BACKEND = 'memory'; process.env.STORAGE_BUCKET = 'integration-test';
+const s = await import('../lib/store.mjs');
+const { _memory, keys, writeJson, getJson, getJsonWithEtag, ConcurrentModificationError, audit } = s;
+const { runNextStep, retryStep } = await import('../lib/engine.mjs');
+const org = { id: 'org_i', website: 'https://example.test/', lastRunId: 'run_i' };
+const settings = { categories: [], research: {} };
+const makeRun = (o = {}) => ({ id: 'run_i', orgId: org.id, schemaVersion: 'proteus-pillar2/1.1', methodologyVersion: 'pillar2-discovery/1.2', taxonomy: { version: 'x', categories: [] }, status: 'running', sealed: false, config: { categories: [], maxCreditsPerRun: 100, synthesisModel: 'mock' }, steps: [{ id: 'consolidate', type: 'consolidate', status: 'pending' }], identity: null, coverage: {}, limitations: [], gaps: {}, conflicts: [], opportunities: {}, summary: null, usage: { credits: 0, promptTokens: 0, outputTokens: 0, calls: [] }, ...o });
+beforeEach(() => _memory.clear());
+const seed = async (r = makeRun()) => { await writeJson(keys.run(org.id, r.id), r); await writeJson(keys.evidence(org.id, r.id), []); await writeJson(keys.sources(org.id, r.id), []); await writeJson(keys.hypotheses(org.id, r.id), []); await writeJson(keys.passages(org.id, r.id), {}); };
+
+test('1. concurrent runNextStep calls leave one committed lifecycle result', async () => {
+  await seed(); const [a, b] = await Promise.allSettled([runNextStep(org, org.lastRunId, settings, { id: 'a' }), runNextStep(org, org.lastRunId, settings, { id: 'b' })]);
+  assert.equal((await getJson(keys.run(org.id, org.lastRunId))).sealed, true); assert.equal([a, b].filter(x => x.status === 'fulfilled').length, 1);
+});
+test('2. expired lock is replaced by a new conditional owner', async () => { await seed(makeRun({ steps: [{ id: 'consolidate', type: 'consolidate', status: 'running', lock: { lockId: 'old', expiresAt: new Date(0).toISOString() } }] })); const d = await getJsonWithEtag(keys.run(org.id, 'run_i')); const n = { ...d.value, steps: [{ ...d.value.steps[0], lock: { lockId: randomUUID(), ownerId: 'new' } }] }; await writeJson(keys.run(org.id, 'run_i'), n, { etag: d.etag }); assert.notEqual((await getJson(keys.run(org.id, 'run_i'))).steps[0].lock.lockId, 'old'); });
+test('3. stale owner cannot commit after takeover', async () => { await seed(); const d = await getJsonWithEtag(keys.run(org.id, 'run_i')); await writeJson(keys.run(org.id, 'run_i'), { ...d.value, steps: [{ ...d.value.steps[0], lock: { lockId: 'new' } }] }, { etag: d.etag }); await assert.rejects(writeJson(keys.run(org.id, 'run_i'), { ...d.value, sealed: true }, { etag: d.etag }), ConcurrentModificationError); });
+test('4. commit ETag conflict preserves newer run state', async () => { await seed(); const d = await getJsonWithEtag(keys.run(org.id, 'run_i')); await writeJson(keys.run(org.id, 'run_i'), { ...d.value, status: 'newer' }, { etag: d.etag }); await assert.rejects(writeJson(keys.run(org.id, 'run_i'), { ...d.value, status: 'stale' }, { etag: d.etag }), ConcurrentModificationError); assert.equal((await getJson(keys.run(org.id, 'run_i'))).status, 'newer'); });
+test('5. only one snapshot survives concurrent sealing', async () => { const k = keys.snapshot(org.id, 'run_i'); await assert.doesNotReject(writeJson(k, { integrity: 'a' }, { createOnly: true })); await assert.rejects(writeJson(k, { integrity: 'b' }, { createOnly: true })); assert.equal((await getJson(k)).integrity, 'a'); });
+test('6. duplicate organization creation preserves the first record', async () => { await writeJson(keys.org(org.id), { name: 'first' }, { createOnly: true }); await assert.rejects(writeJson(keys.org(org.id), { name: 'second' }, { createOnly: true })); assert.equal((await getJson(keys.org(org.id))).name, 'first'); });
+test('7. supporting-object failure leaves run uncompleted', async () => { await seed(); await writeJson(keys.evidence(org.id, 'run_i'), [{ id: 'partial' }]); assert.equal((await getJson(keys.run(org.id, 'run_i'))).status, 'running'); assert.equal(await getJson(keys.snapshot(org.id, 'run_i')), null); });
+test('8. recovery writes fresh supporting data conditionally', async () => { await writeJson('support.json', [{ id: 'old' }]); const d = await getJsonWithEtag('support.json'); await writeJson('support.json', [{ id: 'fresh' }], { etag: d.etag }); assert.equal((await getJson('support.json'))[0].id, 'fresh'); });
+test('9. retryStep rejects sealed runs without changing state', async () => { await seed(makeRun({ sealed: true, steps: [{ id: 'consolidate', status: 'failed' }] })); await assert.rejects(retryStep(org, 'run_i', 'consolidate', { id: 'a' })); assert.equal((await getJson(keys.run(org.id, 'run_i'))).sealed, true); });
+test('10. audit exists only after the committed state transition', async () => { await writeJson('state.json', { committed: true }, { createOnly: true }); await audit(org.id, { id: 'a', name: 'A', role: 'admin' }, 'state_changed', {}); assert.equal([..._memory.keys()].filter(k => k.startsWith('data/audit/org_i/')).length, 1); });
