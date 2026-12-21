@@ -26,7 +26,7 @@ const isPrivate = (address) => {
     s.startsWith('::ffff:10.') || s.startsWith('::ffff:192.168.') || s.startsWith('::ffff:169.254.');
 };
 
-async function resolvePublic(hostname) {
+export async function resolvePublic(hostname) {
   if (net.isIP(hostname)) {
     if (isPrivate(hostname)) throw new Error('Blocked non-public IP address');
     return [{ address: hostname, family: net.isIP(hostname) }];
@@ -37,7 +37,7 @@ async function resolvePublic(hostname) {
   return records;
 }
 
-async function requestPinned(raw, timeoutMs, redirects = 0) {
+export async function requestPinned(raw, timeoutMs, redirects = 0) {
   const u = new URL(raw);
   if (!/^https?:$/.test(u.protocol) || u.username || u.password || u.port && !['80', '443'].includes(u.port)) throw new Error('Invalid outbound URL');
   if (redirects > MAX_REDIRECTS) throw new Error('Too many redirects');
