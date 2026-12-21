@@ -3,12 +3,17 @@
 // The logical schema is documented in docs/DATA_MODEL.md; docs/schema.sql is the equivalent
 // relational schema for a later move to PostgreSQL. Only this file talks to the storage backend.
 // STORE_BACKEND=memory selects an in-process map (automated tests only, synthetic data).
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 
 const BUCKET = process.env.STORAGE_BUCKET;
 const ROOT = 'data/';
 const memory = process.env.STORE_BACKEND === 'memory' ? new Map() : null;
 export const _memory = memory;
+export class ConcurrentModificationError extends Error {
+  constructor(key, cause) { super('Concurrent modification detected'); this.name = 'ConcurrentModificationError'; this.code = 'CONCURRENT_MODIFICATION'; this.key = key; this.cause = cause; }
+}
+const memoryEtag = (text) => `"${createHash('sha256').update(text).digest('hex')}"`;
+const isConflict = (e) => e?.$metadata?.httpStatusCode === 412 || e?.$metadata?.httpStatusCode === 409 || e?.statusCode === 412 || e?.statusCode === 409 || e?.name === 'PreconditionFailed' || e?.name === 'ConditionalRequestConflict';
 let s3p;
 const aws = () => (s3p ||= import('@aws-sdk/client-s3').then((m) => ({ m, client: new m.S3Client({ region: process.env.AWS_REGION || 'eu-central-1' }) })));
 
@@ -36,27 +41,59 @@ export function newId(prefix) {
 }
 
 export async function getJson(key, fallback = null) {
-  if (memory) return memory.has(ROOT + key) ? JSON.parse(memory.get(ROOT + key)) : fallback;
+  return (await getJsonWithEtag(key, fallback)).value;
+}
+
+export async function getJsonWithEtag(key, fallback = null) {
+  if (memory) {
+    const text = memory.get(ROOT + key);
+    return text === undefined ? { value: fallback, etag: null } : { value: JSON.parse(text), etag: memoryEtag(text) };
+  }
   try {
     const { m, client: s3 } = await aws();
     const r = await s3.send(new m.GetObjectCommand({ Bucket: BUCKET, Key: ROOT + key }));
-    return JSON.parse(await r.Body.transformToString());
+    const text = await r.Body.transformToString();
+    return { value: JSON.parse(text), etag: r.ETag || null };
   } catch (e) {
-    if (e.name === 'NoSuchKey' || e.$metadata?.httpStatusCode === 404) return fallback;
+    if (e.name === 'NoSuchKey' || e.$metadata?.httpStatusCode === 404) return { value: fallback, etag: null };
     throw e;
   }
 }
 
 export async function putJson(key, value) {
-  if (memory) { memory.set(ROOT + key, JSON.stringify(value)); return value; }
+  return writeJson(key, value);
+}
+
+export async function writeJson(key, value, { etag = null, createOnly = false } = {}) {
+  if (memory) {
+    const k = ROOT + key, text = JSON.stringify(value), current = memory.get(k);
+    if (createOnly && current !== undefined) throw new ConcurrentModificationError(key);
+    if (etag && current !== undefined && memoryEtag(current) !== etag) throw new ConcurrentModificationError(key);
+    if (etag && current === undefined) throw new ConcurrentModificationError(key);
+    memory.set(k, text); return { value, etag: memoryEtag(text) };
+  }
   const { m, client: s3 } = await aws();
-  await s3.send(new m.PutObjectCommand({
+  try {
+    const r = await s3.send(new m.PutObjectCommand({
     Bucket: BUCKET,
     Key: ROOT + key,
     Body: JSON.stringify(value),
     ContentType: 'application/json',
-  }));
-  return value;
+    ...(etag ? { IfMatch: etag } : {}),
+    ...(createOnly ? { IfNoneMatch: '*' } : {}),
+    }));
+    return { value, etag: r.ETag || null };
+  } catch (e) { if (isConflict(e)) throw new ConcurrentModificationError(key, e); throw e; }
+}
+
+export async function updateJson(key, change, { fallback = null, maxAttempts = 3, retry = false } = {}) {
+  for (let attempt = 1; attempt <= Math.min(3, maxAttempts); attempt++) {
+    const current = await getJsonWithEtag(key, fallback);
+    const next = await change(current.value, { etag: current.etag, attempt });
+    try { return await writeJson(key, next, { etag: current.etag, createOnly: current.etag == null && current.value == null }); }
+    catch (e) { if (!(e instanceof ConcurrentModificationError) || !retry || attempt >= Math.min(3, maxAttempts)) throw e; }
+  }
+  throw new ConcurrentModificationError(key);
 }
 
 export async function listKeys(prefix, limit = 1000) {
@@ -83,8 +120,8 @@ export async function listJson(prefix, limit = 500) {
 export async function audit(scope, actor, event, details = {}) {
   const at = new Date().toISOString();
   const id = `${at.replace(/[:.]/g, '-')}_${randomBytes(3).toString('hex')}`;
-  await putJson(keys.audit(scope, id), {
+  await writeJson(keys.audit(scope, id), {
     id, at, scope, event, details,
     actor: actor ? { id: actor.id, name: actor.name, role: actor.role } : null,
-  });
+  }, { createOnly: true });
 }

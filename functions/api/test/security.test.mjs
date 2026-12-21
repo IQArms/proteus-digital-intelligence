@@ -26,14 +26,53 @@ test('rejects alternative numeric IP representations and invalid URL forms', asy
 });
 
 test('rejects DNS results containing private addresses', async () => {
-  const original = net.isIP;
-  // A hostname is resolved by the real resolver; synthetic reserved test names must fail closed.
-  await assert.rejects(resolvePublic('metadata.invalid'));
-  assert.equal(typeof original, 'function');
+  await assert.rejects(resolvePublic('public.example', async () => [{ address: '10.0.0.4', family: 4 }]));
 });
 
-test('limits redirects before making a request', async () => {
-  await assert.rejects(requestPinned('https://example.com/', 100, 6), /redirect/i);
+const mockTransport = (responses, seen) => ({ request(options, callback) {
+  seen.push(options);
+  const next = responses.shift() || { statusCode: 200, headers: {}, body: 'ok' };
+  const req = { setTimeout() {}, on() {}, end() {} };
+  queueMicrotask(() => callback({
+    statusCode: next.statusCode,
+    headers: next.headers || {},
+    on(event, fn) {
+      if (event === 'data' && next.body) queueMicrotask(() => fn(Buffer.from(next.body)));
+      if (event === 'end') queueMicrotask(fn);
+    },
+  }));
+  return req;
+} });
+
+test('validates redirect chains and pins every resolved destination', async () => {
+  const seen = [];
+  const result = await requestPinned('https://public.example/start', 100, 0, {
+    lookup: async (host) => [{ address: host === 'public.example' ? '93.184.216.34' : '93.184.216.35', family: 4 }],
+    transport: mockTransport([{ statusCode: 302, headers: { location: 'https://next.example/step' } }, { statusCode: 200, body: 'ok' }], seen),
+  });
+  assert.equal(result.status, 200);
+  assert.equal(seen[0].hostname, 'public.example');
+  assert.equal(seen[0].servername, 'public.example');
+  assert.equal(seen[1].hostname, 'next.example');
+});
+
+test('blocks redirects to private IPv4, private IPv6 and cloud metadata', async () => {
+  for (const location of ['http://127.0.0.1/x', 'http://[::1]/x', 'http://169.254.169.254/latest/meta-data']) {
+    const seen = [];
+    await assert.rejects(requestPinned('https://public.example/start', 100, 0, {
+      lookup: async (host) => host === 'public.example'
+        ? [{ address: '93.184.216.34', family: 4 }]
+        : [{ address: host.replace(/[\[\]]/g, ''), family: net.isIP(host.replace(/[\[\]]/g, '')) }],
+      transport: mockTransport([{ statusCode: 302, headers: { location } }], seen),
+    }));
+    assert.equal(seen.length, 1);
+  }
+});
+
+test('enforces redirect depth without making another request', async () => {
+  const seen = [];
+  await assert.rejects(requestPinned('https://public.example/', 100, 6, { transport: mockTransport([], seen) }), /redirect/i);
+  assert.equal(seen.length, 0);
 });
 
 test('allows configured CORS origin and rejects unconfigured origin', async () => {

@@ -4,7 +4,7 @@
  * Single HTTP endpoint, action-based dispatch: POST { action, ...params }
  * Auth: Authorization: Bearer <access token>. See docs/API.md.
  */
-import { getJson, putJson, listJson, keys, newId, audit } from './lib/store.mjs';
+import { getJson, getJsonWithEtag, putJson, writeJson, listJson, keys, newId, audit, ConcurrentModificationError } from './lib/store.mjs';
 import { authenticate, can, canAccessOrg, createUser, listUsers, setUserDisabled, ROLES } from './lib/auth.mjs';
 import { DEFAULT_SETTINGS } from './lib/categories.mjs';
 import { startRun, runNextStep, retryStep, isLegacyRun, METHODOLOGY_VERSION } from './lib/engine.mjs';
@@ -65,10 +65,14 @@ async function loadReviewable(user, b) {
   if (!run) throw new HttpError(410, 'Research run not found');
   if (isLegacyRun(run)) throw new HttpError(409, 'Historical research runs are read-only.');
   if (!run.sealed) throw new HttpError(409, 'Review is available after the research run has completed.');
-  const [evidence, sources] = await Promise.all([getJson(keys.evidence(org.id, run.id), []), getJson(keys.sources(org.id, run.id), [])]);
-  return { org, run, evidence, sources };
+  const [evidenceDoc, sourcesDoc] = await Promise.all([getJsonWithEtag(keys.evidence(org.id, run.id), []), getJsonWithEtag(keys.sources(org.id, run.id), [])]);
+  return { org, run, evidence: evidenceDoc.value, sources: sourcesDoc.value, evidenceEtag: evidenceDoc.etag, sourcesEtag: sourcesDoc.etag };
 }
 const findEv = (evidence, id) => { const ev = evidence.find((e) => e.id === id); if (!ev) throw new HttpError(410, 'Evidence not found'); return ev; };
+async function conditionalWrite(key, value, etag, message = 'Another user changed this record. Please reload and try again.') {
+  try { return await writeJson(key, value, { etag }); }
+  catch (e) { if (e instanceof ConcurrentModificationError) throw new HttpError(409, message); throw e; }
+}
 
 function normalizeWebsite(url) {
   let u;
@@ -207,7 +211,7 @@ const actions = {
   // Layered review (sourceExists / supportConfirmed / natureConfirmed / capabilityVerified), each with a
   // required justification. A comment-only call (no layer) is also accepted.
   async evidenceReview(user, b) {
-    const { org, run, evidence } = await loadReviewable(user, b);
+    const { org, run, evidence, evidenceEtag } = await loadReviewable(user, b);
     const ev = findEv(evidence, b.evidenceId);
     const before = ev.verificationStatus;
     let change = null;
@@ -215,36 +219,36 @@ const actions = {
     const comment = clean(b.comment, 2000);
     if (comment) ev.reviewerComments.push({ by: user.name, userId: user.id, at: new Date().toISOString(), text: comment });
     if (!change && !comment) throw new HttpError(400, 'Nothing to record: give a review layer and decision, or a comment.');
-    await putJson(keys.evidence(org.id, run.id), evidence);
+    await conditionalWrite(keys.evidence(org.id, run.id), evidence, evidenceEtag, 'Another reviewer changed this record. Please reload and review the latest version.');
     await audit(org.id, user, 'evidence_reviewed', { runId: run.id, evidenceId: ev.id, change, justification: change ? ev.reviewHistory.at(-1).justification : null, from: before, to: ev.verificationStatus, comment: comment || null });
     return ev;
   },
   async evidenceReclassify(user, b) {
-    const { org, run, evidence } = await loadReviewable(user, b);
+    const { org, run, evidence, evidenceEtag } = await loadReviewable(user, b);
     const ev = findEv(evidence, b.evidenceId);
     const change = reclassify(ev, { category: b.category, justification: b.justification }, user, run.taxonomy.categories);
-    await putJson(keys.evidence(org.id, run.id), evidence);
+    await conditionalWrite(keys.evidence(org.id, run.id), evidence, evidenceEtag, 'Another reviewer changed this record. Please reload and review the latest version.');
     await audit(org.id, user, 'evidence_reclassified', { runId: run.id, evidenceId: ev.id, ...change, justification: ev.classificationHistory.at(-1).justification, admission: ev.admission.status });
     return ev;
   },
   async quarantineRelease(user, b) {
-    const { org, run, evidence, sources } = await loadReviewable(user, b);
+    const { org, run, evidence, sources, evidenceEtag } = await loadReviewable(user, b);
     const ev = findEv(evidence, b.evidenceId);
     const res = releaseQuarantine(ev, {
       justification: b.justification, revisedFinding: clean(b.revisedFinding, 1000),
       supportingEvidenceIds: Array.isArray(b.supportingEvidenceIds) ? b.supportingEvidenceIds.slice(0, 10).map(String) : [],
     }, user, { evidence, sources });
-    await putJson(keys.evidence(org.id, run.id), evidence);
+    await conditionalWrite(keys.evidence(org.id, run.id), evidence, evidenceEtag, 'Another reviewer changed this record. Please reload and review the latest version.');
     await audit(org.id, user, 'quarantine_released', { runId: run.id, evidenceId: ev.id, released: res.released, justification: ev.admission.release.justification, supportingEvidenceIds: ev.admission.release.supportingEvidenceIds, revisedFinding: ev.admission.release.revisedFinding });
     return ev;
   },
   // Organization identity confirmation for a source: separate from evidence validation and capability verification.
   async identityReview(user, b) {
-    const { org, run, sources } = await loadReviewable(user, b);
+    const { org, run, sources, sourcesEtag } = await loadReviewable(user, b);
     const src = sources.find((s) => s.id === b.sourceId);
     if (!src) throw new HttpError(410, 'Source not found');
     const change = reviewIdentity(src, { decision: b.decision, justification: b.justification }, user);
-    await putJson(keys.sources(org.id, run.id), sources);
+    await conditionalWrite(keys.sources(org.id, run.id), sources, sourcesEtag, 'Another reviewer changed this source. Please reload and review the latest version.');
     await audit(org.id, user, 'source_identity_reviewed', { runId: run.id, sourceId: src.id, ...change, justification: src.identityHistory.at(-1).justification });
     return src;
   },
