@@ -160,7 +160,8 @@ const actions = {
       createdAt: new Date().toISOString(), createdBy: { id: user.id, name: user.name },
       lastRunId: null, lastRunAt: null,
     };
-    await putJson(keys.org(org.id), org);
+    try { await writeJson(keys.org(org.id), org, { createOnly: true }); }
+    catch (e) { if (e instanceof ConcurrentModificationError) throw new HttpError(409, 'Organization already exists or was created concurrently.'); throw e; }
     await audit(org.id, user, 'organization_registered', { name, website });
     return org;
   },

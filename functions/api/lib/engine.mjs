@@ -24,7 +24,7 @@ export const METHODOLOGY_VERSION = 'pillar2-discovery/1.2';
 export const TAXONOMY_BASE = 'proteus-p2-capabilities/1';
 export { reliabilityFor };
 
-const STEP_LOCK_MS = 260_000; // > function timeout (240 s): a discovery step may take 2 × 75 s search + retrieval
+const STEP_LOCK_MS = 300_000; // lease exceeds the 240 s function timeout; ownership is still revalidated before commit
 const STAGE_CATEGORIES = ['ai', 'innovation', 'services_automation', 'technology', 'digital_presence'];
 const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
 export const fingerprint = (...parts) => sha(parts.map(norm).join('|')).slice(0, 16);
@@ -483,10 +483,11 @@ export async function runNextStep(org, runId, settings, user) {
   try { await writeJson(runKey, run, { etag: runDoc.etag }); }
   catch (e) { if (e instanceof ConcurrentModificationError) throw new Error('This research step is already being processed by another request.'); throw e; }
 
-  const [evidence, sources, hypotheses, passages] = await Promise.all([
-    getJson(keys.evidence(org.id, runId), []), getJson(keys.sources(org.id, runId), []),
-    getJson(keys.hypotheses(org.id, runId), []), getJson(keys.passages(org.id, runId), {}),
+  const [evidenceDoc, sourcesDoc, hypothesesDoc, passagesDoc] = await Promise.all([
+    getJsonWithEtag(keys.evidence(org.id, runId), []), getJsonWithEtag(keys.sources(org.id, runId), []),
+    getJsonWithEtag(keys.hypotheses(org.id, runId), []), getJsonWithEtag(keys.passages(org.id, runId), {}),
   ]);
+  const evidence = evidenceDoc.value, sources = sourcesDoc.value, hypotheses = hypothesesDoc.value, passages = passagesDoc.value;
   const data = { evidence, sources, hypotheses, passages };
   const ctx = {
     org, orgId: org.id, runId, website: org.website, orgDomain: registrableDomain(hostOf(org.website)),
@@ -522,13 +523,16 @@ export async function runNextStep(org, runId, settings, user) {
     };
     snapshot = seal(run, data);
   }
-  await Promise.all([
-    putJson(keys.evidence(org.id, runId), evidence),
-    putJson(keys.sources(org.id, runId), sources),
-    putJson(keys.hypotheses(org.id, runId), hypotheses),
-    putJson(keys.passages(org.id, runId), passages),
-    (async () => { const latest = await getJsonWithEtag(runKey); const current = latest.value?.steps?.find((s) => s.id === step.id); if (!current || current.lock?.lockId !== lockId || latest.value.sealed) throw new Error('Research step ownership was lost.'); await writeJson(runKey, run, { etag: latest.etag }); })(),
-  ]);
+  // Supporting objects are conditional and written before the run completion marker.
+  // If any write fails, the run marker is not advanced; retained partial objects are recoverable.
+  await writeJson(keys.evidence(org.id, runId), evidence, { etag: evidenceDoc.etag });
+  await writeJson(keys.sources(org.id, runId), sources, { etag: sourcesDoc.etag });
+  await writeJson(keys.hypotheses(org.id, runId), hypotheses, { etag: hypothesesDoc.etag });
+  await writeJson(keys.passages(org.id, runId), passages, { etag: passagesDoc.etag });
+  const latest = await getJsonWithEtag(runKey);
+  const current = latest.value?.steps?.find((s) => s.id === step.id);
+  if (!current || current.lock?.lockId !== lockId || latest.value.sealed) throw new Error('Research step ownership was lost.');
+  await writeJson(runKey, run, { etag: latest.etag });
   if (snapshot) {
     try { await writeJson(keys.snapshot(org.id, runId), { runId, orgId: org.id, sealedAt: run.sealedAt, methodologyVersion: run.methodologyVersion, taxonomyVersion: run.taxonomy.version, integrity: run.integrity, ...snapshot }, { createOnly: true }); }
     catch (e) { if (!(e instanceof ConcurrentModificationError)) throw e; }
