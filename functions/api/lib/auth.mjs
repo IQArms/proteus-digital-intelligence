@@ -2,7 +2,7 @@
 // The bootstrap administrator key comes from the ADMIN_ACCESS_KEY environment variable;
 // further users are created in Settings and receive a personal token (stored only as a hash).
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { getJson, putJson, keys, newId } from './store.mjs';
+import { getJson, getJsonWithEtag, writeJson, keys, newId, ConcurrentModificationError } from './store.mjs';
 
 export const ROLES = ['admin', 'analyst', 'reviewer', 'org_rep'];
 
@@ -28,7 +28,8 @@ export async function authenticate(event) {
   if (admin && safeEqual(token, admin)) {
     return { id: 'admin', name: 'Platform Administrator', role: 'admin', orgIds: null };
   }
-  const users = await getJson(keys.users(), []);
+  const usersDoc = await getJsonWithEtag(keys.users(), []);
+  const users = usersDoc.value;
   const hash = sha256(token);
   const u = users.find((x) => !x.disabled && safeEqual(x.tokenHash, hash));
   return u ? { id: u.id, name: u.name, role: u.role, orgIds: u.orgIds || null } : null;
@@ -42,14 +43,16 @@ export const canAccessOrg = (user, orgId) => !user.orgIds || user.orgIds.include
 export async function createUser({ name, role, orgIds }) {
   if (!ROLES.includes(role)) throw new Error('Invalid role');
   const token = `pk_${randomBytes(24).toString('base64url')}`;
-  const users = await getJson(keys.users(), []);
+  const usersDoc = await getJsonWithEtag(keys.users(), []);
+  const users = usersDoc.value;
   const user = {
     id: newId('usr'), name: String(name || '').slice(0, 120), role,
     orgIds: role === 'org_rep' ? (orgIds || []) : null,
     tokenHash: sha256(token), createdAt: new Date().toISOString(), disabled: false,
   };
   users.push(user);
-  await putJson(keys.users(), users);
+  try { await writeJson(keys.users(), users, { etag: usersDoc.etag, createOnly: usersDoc.etag == null && users.length === 1 }); }
+  catch (e) { if (e instanceof ConcurrentModificationError) { e.code = 'CONCURRENT_MODIFICATION'; } throw e; }
   return { user: publicUser(user), token };
 }
 
@@ -58,11 +61,13 @@ export async function listUsers() {
 }
 
 export async function setUserDisabled(id, disabled) {
-  const users = await getJson(keys.users(), []);
+  const usersDoc = await getJsonWithEtag(keys.users(), []);
+  const users = usersDoc.value;
   const u = users.find((x) => x.id === id);
   if (!u) throw new Error('User not found');
   u.disabled = !!disabled;
-  await putJson(keys.users(), users);
+  try { await writeJson(keys.users(), users, { etag: usersDoc.etag }); }
+  catch (e) { if (e instanceof ConcurrentModificationError) { e.code = 'CONCURRENT_MODIFICATION'; } throw e; }
   return publicUser(u);
 }
 

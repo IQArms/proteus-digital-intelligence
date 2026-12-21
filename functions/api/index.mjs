@@ -94,7 +94,9 @@ const actions = {
   },
   async settingsSave(user, b) {
     need(user, 'manage');
-    const cur = await getSettings();
+    const settingsDoc = await getJsonWithEtag(keys.settings(), {});
+    const s = settingsDoc.value || {};
+    const cur = { ...DEFAULT_SETTINGS, ...s, research: { ...DEFAULT_SETTINGS.research, ...(s.research || {}) }, internalAssessment: { ...DEFAULT_SETTINGS.internalAssessment, ...(s.internalAssessment || {}) }, integration: { ...DEFAULT_SETTINGS.integration, ...(s.integration || {}) } };
     const next = { ...cur };
     if (Array.isArray(b.categories)) {
       next.categories = b.categories.map((c) => ({
@@ -121,7 +123,7 @@ const actions = {
     if (b.integration?.fieldMapping) next.integration = { fieldMapping: b.integration.fieldMapping };
     // internalAssessment.enabled is intentionally not settable here: it requires a documented
     // authorization process and connector configuration (Phase 3).
-    await putJson(keys.settings(), next);
+    await conditionalWrite(keys.settings(), next, settingsDoc.etag, 'Settings changed concurrently. Please reload and try again.');
     await audit('system', user, 'settings_changed', { fields: Object.keys(b) });
     return next;
   },
