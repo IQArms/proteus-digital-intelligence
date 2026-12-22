@@ -80,6 +80,15 @@ The direct Gemini adapter is selected only with server-side `AI_PROVIDER=gemini`
 mandatory for discovery. Missing grounding, provider quota/rate limits, invalid credentials, timeouts and
 malformed responses produce provider-unavailable errors; they do not create findings or bypass the
 evidence pipeline.
+
+## Asynchronous jobs
+
+The standalone service exposes `jobCreate`, `jobGet`, `jobCancel`, and `jobRetry` actions. They correspond
+to job creation, status retrieval, cancellation and bounded retry. Job creation is authenticated,
+organization-scoped, create-only and idempotent by `idempotencyKey`; it returns immediately without
+executing research. Workers claim queued jobs with an ETag-protected lease and persist progress. A job
+lease expires and may be taken over atomically; stale workers cannot update the job. Cancellation preserves
+completed research data and prevents future completion. Multi-object storage operations remain non-atomic.
 # Concurrency conflicts
 
 Conditional write conflicts return HTTP 409 with an error code of `CONCURRENT_MODIFICATION`. The response does not expose ETags, storage paths, or credentials. Review conflicts instruct the operator to reload the latest record; research-step conflicts instruct the operator that another request is processing the step. Human review decisions are never automatically overwritten.

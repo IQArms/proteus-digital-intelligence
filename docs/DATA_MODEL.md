@@ -6,6 +6,10 @@ The storage backend is replaceable without changing this logical schema. OpenKBS
 S3-compatible backends must preserve the `data/` prefix, JSON documents, ETags, `If-Match` updates and
 `If-None-Match: *` create-only writes. No automatic migration or historical-record rewrite is performed.
 
+Jobs are stored as `data/jobs/{jobId}.json` and contain lifecycle state, research run reference,
+idempotency key, progress, retry count, and a time-limited lease. Jobs do not replace or alter research
+run, evidence, source, snapshot, or audit schemas.
+
 | Key | Content |
 |---|---|
 | `data/orgs/{orgId}.json` | Organization |

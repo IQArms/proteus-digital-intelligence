@@ -96,3 +96,11 @@ The OpenKBS S3-compatible store must support `If-Match` and `If-None-Match: *`. 
 are `S3_FORCE_PATH_STYLE` and `S3_SESSION_TOKEN`. Production S3 mode must also set
 `S3_SUPPORTS_CONDITIONAL_WRITES=true` after verifying `If-Match` and `If-None-Match: *` behavior. The
 service refuses an unconfigured or unverified backend instead of falling back to unconditional writes.
+
+### Durable jobs
+
+Jobs are persisted in the configured storage backend and use create-only idempotency records plus ETag
+leases. A future worker process should claim one job at a time, validate the lease before every state
+change, persist progress after each research step, and recover expired leases after restart. The current
+phase provides durable job state and API actions; it does not introduce a queue service or multi-object
+transaction. Partial supporting-data writes therefore require the existing controlled recovery procedure.

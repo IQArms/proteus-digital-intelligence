@@ -45,6 +45,8 @@ export const keys = {
   snapshot: (orgId, runId) => `snapshots/${orgId}/${runId}.json`,
   audit: (scope, id) => `audit/${scope}/${id}.json`,
   auditPrefix: (scope) => `audit/${scope}/`,
+  job: (jobId) => `jobs/${jobId}.json`,
+  jobsPrefix: () => 'jobs/',
 };
 
 export function newId(prefix) {

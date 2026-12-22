@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS } from './lib/categories.mjs';
 import { startRun, runNextStep, retryStep, isLegacyRun, METHODOLOGY_VERSION } from './lib/engine.mjs';
 import { capabilityMap, exportJson, exportCsv, exportHypothesesCsv, SCHEMA_VERSION } from './lib/profile.mjs';
 import { applyReview, releaseQuarantine, reclassify, reviewIdentity, ReviewError, REVIEW_LAYERS } from './lib/review.mjs';
+import { createJob, findJobByIdempotency, getJob, requestCancel, retryJob } from './lib/jobs.mjs';
 
 const allowedOrigins = () => new Set((process.env.CORS_ORIGINS || '').split(',').map((x) => x.trim()).filter(Boolean));
 const corsHeaders = (origin) => ({
@@ -193,6 +194,18 @@ const actions = {
     }
     return startRun(org, user, await getSettings(), b.lang === 'hu' ? 'hu' : 'en');
   },
+  async jobCreate(user, b) {
+    need(user, 'run_research');
+    const org = await loadOrg(user, b.orgId);
+    if (!b.idempotencyKey || String(b.idempotencyKey).length > 160) throw new HttpError(400, 'Valid idempotencyKey required');
+    const existing = await findJobByIdempotency(org.id, String(b.idempotencyKey));
+    if (existing) return existing;
+    const run = await startRun(org, user, await getSettings(), b.lang === 'hu' ? 'hu' : 'en');
+    return createJob({ organizationId: org.id, researchRunId: run.id, createdBy: user, provider: process.env.AI_PROVIDER, idempotencyKey: String(b.idempotencyKey) });
+  },
+  async jobGet(user, b) { const j = await getJob(b.jobId); if (!j) throw new HttpError(410, 'Job not found'); if (!canAccessOrg(user, j.organizationId)) throw new HttpError(403, 'No access to this organization'); return j; },
+  async jobCancel(user, b) { const j = await actions.jobGet(user, b); need(user, 'run_research'); return requestCancel(j); },
+  async jobRetry(user, b) { const j = await actions.jobGet(user, b); need(user, 'run_research'); if (j.status !== 'failed') throw new HttpError(409, 'Only failed jobs can be retried'); return retryJob(j); },
   async runStep(user, b) {
     need(user, 'run_research');
     const org = await loadOrg(user, b.orgId);

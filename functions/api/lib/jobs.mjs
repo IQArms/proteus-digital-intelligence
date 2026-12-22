@@ -1,0 +1,31 @@
+import { randomUUID } from 'node:crypto';
+import { getJson, getJsonWithEtag, writeJson, listJson, keys, newId, ConcurrentModificationError } from './store.mjs';
+
+export const JOB_STATUSES = ['queued', 'running', 'retrying', 'completed', 'failed', 'cancel_requested', 'cancelled'];
+const MAX_RETRIES = 3;
+export async function findJobByIdempotency(organizationId, idempotencyKey) { return (await listJson(keys.jobsPrefix(), 500)).find((j) => j.idempotencyKey === idempotencyKey && j.organizationId === organizationId) || null; }
+export async function createJob({ organizationId, researchRunId, createdBy, provider, idempotencyKey }) {
+  const existing = await findJobByIdempotency(organizationId, idempotencyKey);
+  if (existing) return existing;
+  const now = new Date().toISOString();
+  const job = { jobId: newId('job'), organizationId, researchRunId, createdBy: { id: createdBy.id, name: createdBy.name }, createdAt: now, updatedAt: now, status: 'queued', currentStep: null, completedSteps: [], failedSteps: [], retryCount: 0, idempotencyKey, leaseId: null, leaseOwner: null, leaseExpiresAt: null, provider: provider || process.env.AI_PROVIDER || 'openkbs', errorCode: null, errorMessage: null, completionTimestamp: null };
+  await writeJson(keys.job(job.jobId), job, { createOnly: true });
+  return job;
+}
+export async function getJob(jobId) { return getJson(keys.job(jobId)); }
+export async function updateJob(jobId, change) {
+  const current = await getJsonWithEtag(keys.job(jobId));
+  if (!current.value) return null;
+  const next = { ...current.value, ...change, updatedAt: new Date().toISOString() };
+  return (await writeJson(keys.job(jobId), next, { etag: current.etag })).value;
+}
+export async function claimJob(jobId, owner, leaseMs = 300000) {
+  const current = await getJsonWithEtag(keys.job(jobId));
+  const j = current.value;
+  if (!j || !['queued', 'retrying', 'running'].includes(j.status) || (j.leaseExpiresAt && Date.parse(j.leaseExpiresAt) > Date.now())) throw new ConcurrentModificationError(jobId);
+  const leaseId = randomUUID();
+  const next = { ...j, status: 'running', leaseId, leaseOwner: owner, leaseExpiresAt: new Date(Date.now() + leaseMs).toISOString(), updatedAt: new Date().toISOString() };
+  return (await writeJson(keys.job(jobId), next, { etag: current.etag })).value;
+}
+export async function requestCancel(job) { return updateJob(job.jobId, { status: job.status === 'queued' ? 'cancelled' : 'cancel_requested' }); }
+export async function retryJob(job) { if (job.retryCount >= MAX_RETRIES) throw new Error('Retry limit reached'); return updateJob(job.jobId, { status: 'retrying', retryCount: job.retryCount + 1, errorCode: null, errorMessage: null, leaseId: null, leaseOwner: null, leaseExpiresAt: null }); }
