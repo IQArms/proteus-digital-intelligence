@@ -90,3 +90,9 @@ Function settings: Node.js 24, 512 MB, timeout 240 s (a discovery step may make 
 ## Storage concurrency
 
 The OpenKBS S3-compatible store must support `If-Match` and `If-None-Match: *`. Configure no additional database. Conditional writes protect individual JSON objects; they do not create multi-object transactions. If a multi-object step fails after supporting data is written but before the run record is conditionally committed, the run remains incomplete and the retained objects require operator review or a documented recovery action. Never delete historical sealed data as an automatic recovery step.
+
+`STORAGE_BACKEND` accepts `openkbs` (default), `s3`, or `memory`. Independent S3 mode requires
+`S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`; optional settings
+are `S3_FORCE_PATH_STYLE` and `S3_SESSION_TOKEN`. Production S3 mode must also set
+`S3_SUPPORTS_CONDITIONAL_WRITES=true` after verifying `If-Match` and `If-None-Match: *` behavior. The
+service refuses an unconfigured or unverified backend instead of falling back to unconditional writes.

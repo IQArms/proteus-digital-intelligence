@@ -2,6 +2,10 @@
 
 Schema version: `proteus-pillar2/1.0`. Storage layout (object storage, private prefix `data/`):
 
+The storage backend is replaceable without changing this logical schema. OpenKBS and independent
+S3-compatible backends must preserve the `data/` prefix, JSON documents, ETags, `If-Match` updates and
+`If-None-Match: *` create-only writes. No automatic migration or historical-record rewrite is performed.
+
 | Key | Content |
 |---|---|
 | `data/orgs/{orgId}.json` | Organization |

@@ -37,6 +37,10 @@ For independent Gemini validation, configure the server environment with `AI_PRO
 server-only `GEMINI_API_KEY`. Never put that key in frontend files. Gemini calls are not made by the test
 suite; the provider tests use mocked responses.
 
+Independent S3 mode uses `STORAGE_BACKEND=s3` plus server-only `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`,
+`S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and verified `S3_SUPPORTS_CONDITIONAL_WRITES=true`. The
+OpenKBS backend remains the default; no production data migration is performed by this repository.
+
 ```
 functions/api/          Backend (Node.js 24, no npm dependencies)
   index.mjs             HTTP handler, action routing, permissions

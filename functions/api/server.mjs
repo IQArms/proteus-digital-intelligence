@@ -1,11 +1,17 @@
 import http from 'node:http';
 import { handler } from './index.mjs';
+import { storageConfig } from './lib/store.mjs';
 
 const MAX_BODY_BYTES = 1_048_576;
 
 export function readiness(env = process.env) {
   const missing = [];
-  if (!env.STORAGE_BUCKET && env.STORAGE_BACKEND !== 'memory') missing.push('STORAGE_BUCKET');
+  const backend = env.STORAGE_BACKEND || (env.STORE_BACKEND === 'memory' ? 'memory' : 'openkbs');
+  if (backend === 'memory') { /* synthetic local mode */ }
+  else if (backend === 'openkbs' && !env.STORAGE_BUCKET) missing.push('STORAGE_BUCKET');
+  else if (backend === 's3' && (!env.S3_ENDPOINT || !env.S3_REGION || !env.S3_BUCKET || !env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY)) missing.push('S3_CONFIGURATION');
+  else if (backend !== 'openkbs' && backend !== 's3') missing.push('STORAGE_BACKEND');
+  if (backend === 's3' && env.S3_SUPPORTS_CONDITIONAL_WRITES !== 'true') missing.push('S3_SUPPORTS_CONDITIONAL_WRITES');
   if ((env.AI_PROVIDER || 'openkbs') === 'openkbs' && !env.OPENKBS_API_KEY) missing.push('OPENKBS_API_KEY');
   return { ready: missing.length === 0, missing };
 }

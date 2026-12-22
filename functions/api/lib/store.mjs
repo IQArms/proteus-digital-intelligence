@@ -2,20 +2,32 @@
 // Every record is a JSON document under the `data/` prefix (private, not served by the CDN).
 // The logical schema is documented in docs/DATA_MODEL.md; docs/schema.sql is the equivalent
 // relational schema for a later move to PostgreSQL. Only this file talks to the storage backend.
-// STORE_BACKEND=memory selects an in-process map (automated tests only, synthetic data).
+// STORAGE_BACKEND=memory selects an in-process map; openkbs preserves the Lambda environment;
+// s3 uses explicit independent S3-compatible configuration.
 import { randomBytes, createHash } from 'node:crypto';
 
-const BUCKET = process.env.STORAGE_BUCKET;
+const BACKEND = process.env.STORAGE_BACKEND || (process.env.STORE_BACKEND === 'memory' ? 'memory' : 'openkbs');
+const BUCKET = BACKEND === 's3' ? process.env.S3_BUCKET : process.env.STORAGE_BUCKET;
 const ROOT = 'data/';
-const memory = process.env.STORE_BACKEND === 'memory' ? new Map() : null;
+const memory = (BACKEND === 'memory' || process.env.STORE_BACKEND === 'memory') ? new Map() : null;
 export const _memory = memory;
 export class ConcurrentModificationError extends Error {
   constructor(key, cause) { super('Concurrent modification detected'); this.name = 'ConcurrentModificationError'; this.code = 'CONCURRENT_MODIFICATION'; this.key = key; this.cause = cause; }
 }
 const memoryEtag = (text) => `"${createHash('sha256').update(text).digest('hex')}"`;
 const isConflict = (e) => e?.$metadata?.httpStatusCode === 412 || e?.$metadata?.httpStatusCode === 409 || e?.statusCode === 412 || e?.statusCode === 409 || e?.name === 'PreconditionFailed' || e?.name === 'ConditionalRequestConflict';
+export function storageConfig() {
+  if (BACKEND === 'memory') return { backend: 'memory', ready: true, conditionalWrites: true };
+  if (BACKEND === 'openkbs') return { backend: 'openkbs', ready: !!process.env.STORAGE_BUCKET, conditionalWrites: true };
+  if (BACKEND === 's3') return { backend: 's3', ready: !!(process.env.S3_ENDPOINT && process.env.S3_REGION && process.env.S3_BUCKET && process.env.S3_ACCESS_KEY_ID && process.env.S3_SECRET_ACCESS_KEY), conditionalWrites: process.env.S3_SUPPORTS_CONDITIONAL_WRITES === 'true' };
+  return { backend: BACKEND, ready: false, conditionalWrites: false };
+}
+const requireStorage = () => { const c = storageConfig(); if (!c.ready) throw new Error(`Storage backend ${c.backend} is not configured`); if (!c.conditionalWrites) throw new Error(`Storage backend ${c.backend} does not declare conditional-write support`); return c; };
 let s3p;
-const aws = () => (s3p ||= import('@aws-sdk/client-s3').then((m) => ({ m, client: new m.S3Client({ region: process.env.AWS_REGION || 'eu-central-1' }) })));
+const aws = () => (s3p ||= (requireStorage(), import('@aws-sdk/client-s3').then((m) => ({ m, client: new m.S3Client({
+  region: BACKEND === 's3' ? process.env.S3_REGION : (process.env.AWS_REGION || 'eu-central-1'),
+  ...(BACKEND === 's3' ? { endpoint: process.env.S3_ENDPOINT, forcePathStyle: process.env.S3_FORCE_PATH_STYLE === 'true', credentials: { accessKeyId: process.env.S3_ACCESS_KEY_ID, secretAccessKey: process.env.S3_SECRET_ACCESS_KEY, ...(process.env.S3_SESSION_TOKEN ? { sessionToken: process.env.S3_SESSION_TOKEN } : {}) } } : {}),
+}) }))));
 
 export const keys = {
   settings: () => 'settings.json',
@@ -62,6 +74,12 @@ export async function getJsonWithEtag(key, fallback = null) {
 
 export async function putJson(key, value) {
   return writeJson(key, value);
+}
+
+export async function deleteJson(key) {
+  if (memory) { memory.delete(ROOT + key); return; }
+  const { m, client: s3 } = await aws();
+  await s3.send(new m.DeleteObjectCommand({ Bucket: BUCKET, Key: ROOT + key }));
 }
 
 export async function writeJson(key, value, { etag = null, createOnly = false } = {}) {
