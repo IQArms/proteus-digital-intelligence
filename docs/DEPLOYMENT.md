@@ -39,6 +39,17 @@ the browser. Validate the replacement against the existing synthetic test suite 
 | `CORS_ORIGINS` | `functions/api/.env` (comma-separated) | Browser origins allowed to call the API; required for browser access |
 | `AWS_REGION` | Lambda runtime | S3 client region |
 
+### Standalone Node.js server
+
+Run locally with `cd functions/api && npm run start:server`. `PORT` defaults to `8787`, `HOST` to
+`127.0.0.1`, `AI_PROVIDER` to `openkbs`, and `STORAGE_BACKEND=memory` enables synthetic local tests.
+Production still requires `ADMIN_ACCESS_KEY`, `OPENKBS_API_KEY`, `STORAGE_BUCKET` and `AWS_REGION` as
+applicable. Readiness fails when required storage or OpenKBS provider configuration is missing. Mock mode
+requires no credentials and must not be used for production data.
+
+The adapter delegates all API requests to `index.mjs`; it does not duplicate business logic. `GET /health`
+is liveness and `GET /ready` is a non-invasive configuration check. No health check performs an AI call.
+
 Function settings: Node.js 24, 512 MB, timeout 240 s (a discovery step may make 2 search attempts of up to 75 s each and then retrieves several pages; `STEP_LOCK_MS` in engine.mjs must stay above it). Deploy: `openkbs fn deploy api -t 240 -m 512`.
 
 ## Dependency inventory

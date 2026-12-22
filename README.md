@@ -21,6 +21,18 @@ report (print/PDF), JSON and CSV export, audit trail, HU/EN interface.
 | [docs/INTEGRATION.md](docs/INTEGRATION.md) | PROTEUS 2035 integration interface and field mapping |
 | [docs/LONGITUDINAL.md](docs/LONGITUDINAL.md) | Digital evolution tracking: data model, comparison categories, governance (not implemented) |
 
+## Standalone backend
+
+```bash
+cd functions/api
+$env:STORAGE_BACKEND='memory'
+$env:AI_PROVIDER='mock'
+npm run start:server
+```
+
+This starts the portable Node.js adapter using synthetic in-memory storage and the mock AI provider.
+It reuses the existing API handler and does not contact OpenKBS, S3, or external AI services.
+
 ```
 functions/api/          Backend (Node.js 24, no npm dependencies)
   index.mjs             HTTP handler, action routing, permissions

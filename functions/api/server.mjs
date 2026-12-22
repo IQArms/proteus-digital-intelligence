@@ -1,0 +1,53 @@
+import http from 'node:http';
+import { handler } from './index.mjs';
+
+const MAX_BODY_BYTES = 1_048_576;
+
+export function readiness(env = process.env) {
+  const missing = [];
+  if (!env.STORAGE_BUCKET && env.STORAGE_BACKEND !== 'memory') missing.push('STORAGE_BUCKET');
+  if ((env.AI_PROVIDER || 'openkbs') === 'openkbs' && !env.OPENKBS_API_KEY) missing.push('OPENKBS_API_KEY');
+  return { ready: missing.length === 0, missing };
+}
+
+const write = (res, result) => {
+  res.writeHead(result.statusCode || 500, result.headers || { 'Content-Type': 'application/json' });
+  res.end(result.body || '');
+};
+
+export function createServer({ requestHandler = handler, env = process.env } = {}) {
+  return http.createServer((req, res) => {
+    if (req.method === 'GET' && req.url === '/health') {
+      return write(res, { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ok: true }) });
+    }
+    if (req.method === 'GET' && req.url === '/ready') {
+      const state = readiness(env);
+      return write(res, { statusCode: state.ready ? 200 : 503, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ready: state.ready }) });
+    }
+    if (req.method === 'OPTIONS') return requestHandler({ requestContext: { http: { method: 'OPTIONS' } }, headers: req.headers }).then((result) => write(res, result));
+    if (req.method !== 'POST') return write(res, { statusCode: 405, headers: { 'Content-Type': 'application/json', Allow: 'POST, OPTIONS' }, body: JSON.stringify({ error: 'Method not allowed' }) });
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+      else req.destroy();
+    });
+    req.on('end', async () => {
+      if (size > MAX_BODY_BYTES) return write(res, { statusCode: 413, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Request body too large' }) });
+      const body = Buffer.concat(chunks).toString('utf8');
+      try {
+        write(res, await requestHandler({ requestContext: { http: { method: 'POST' } }, headers: req.headers, body }));
+      } catch { write(res, { statusCode: 500, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Internal server error' }) }); }
+    });
+  });
+}
+
+export function startServer({ port = Number(process.env.PORT) || 8787, host = process.env.HOST || '127.0.0.1' } = {}) {
+  const server = createServer();
+  return new Promise((resolve) => server.listen(port, host, () => resolve(server)));
+}
+
+if (import.meta.url === `file://${process.argv[1]?.replaceAll('\\', '/')}`) {
+  startServer().then((server) => console.log(`PROTEUS API listening on http://${server.address().address}:${server.address().port}`));
+}

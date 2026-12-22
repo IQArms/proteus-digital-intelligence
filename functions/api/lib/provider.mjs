@@ -34,4 +34,4 @@ export function assertProvider(provider) {
   return provider;
 }
 
-export const defaultProvider = assertProvider(createOpenKbsProvider());
+export const defaultProvider = assertProvider(process.env.AI_PROVIDER === 'mock' ? createMockProvider() : createOpenKbsProvider());

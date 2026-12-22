@@ -15,6 +15,10 @@ Browser (site/)  ──HTTPS POST {action}──▶  API function (functions/api
   library is the AWS S3 SDK that the runtime provides.
 * **Storage**: JSON documents in object storage (chosen to avoid a fixed database cost in Phase 1).
   All storage access goes through `lib/store.mjs`; `docs/schema.sql` is the relational equivalent.
+* **Portable server**: `functions/api/server.mjs` adapts the same Lambda handler to Node's built-in HTTP
+  server. It preserves API parity without requiring OpenKBS Lambda hosting. Independent S3 and direct
+  Gemini implementations remain future phases; local mock mode uses in-memory storage and a deterministic
+  mock provider.
 
 ## Research workflow
 

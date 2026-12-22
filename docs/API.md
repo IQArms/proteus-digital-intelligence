@@ -67,6 +67,13 @@ The engine consumes the provider interface in `functions/api/lib/provider.mjs`: 
 `semanticValidate`, `synthesize`, `health`, and `usage`. The default implementation is the existing OpenKBS
 provider. Providers return AI suggestions only; quote verification, evidence admission/quarantine, audit
 logging and human review remain in the existing engine/review code.
+
+## Standalone HTTP adapter
+
+`functions/api/server.mjs` adapts the same Lambda handler to Node's built-in `http` server. `POST` and
+`OPTIONS` use the existing handler, preserving action names, authorization and error semantics. `GET
+/health` reports only liveness; `GET /ready` reports only a boolean readiness state and never performs an
+AI call or returns credentials.
 # Concurrency conflicts
 
 Conditional write conflicts return HTTP 409 with an error code of `CONCURRENT_MODIFICATION`. The response does not expose ETags, storage paths, or credentials. Review conflicts instruct the operator to reload the latest record; research-step conflicts instruct the operator that another request is processing the step. Human review decisions are never automatically overwritten.
