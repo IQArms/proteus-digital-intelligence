@@ -1,6 +1,7 @@
 // AI provider boundary. Providers return the existing search.mjs result shapes;
 // evidence admission and human review remain in engine.mjs and review.mjs.
 import { discover, analyzePages, semanticValidate, synthesize } from './search.mjs';
+import { createGeminiProvider } from './providers/gemini.mjs';
 
 export const AI_PROVIDER_OPERATIONS = Object.freeze([
   'discover', 'analyzePages', 'semanticValidate', 'synthesize', 'health', 'usage',
@@ -34,4 +35,4 @@ export function assertProvider(provider) {
   return provider;
 }
 
-export const defaultProvider = assertProvider(process.env.AI_PROVIDER === 'mock' ? createMockProvider() : createOpenKbsProvider());
+export const defaultProvider = assertProvider(process.env.AI_PROVIDER === 'mock' ? createMockProvider() : process.env.AI_PROVIDER === 'gemini' ? createGeminiProvider() : createOpenKbsProvider());

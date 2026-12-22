@@ -322,11 +322,13 @@ test('G: quarantine release needs a documented decision and support', async () =
 
 test('static: only review.mjs writes review fields', () => {
   const dir = new URL('../lib/', import.meta.url);
-  for (const f of readdirSync(dir)) {
-    if (f === 'review.mjs') continue;
-    const src = readFileSync(new URL(f, dir), 'utf8');
-    assert.ok(!/\.review(\.\w+|\[[^\]]+\])\s*=(?!=)/.test(src), `${f} writes review.*`);
-    assert.ok(!/verificationStatus\s*=(?!=)/.test(src), `${f} writes verificationStatus`);
+  for (const f of readdirSync(dir, { withFileTypes: true })) {
+    if (!f.isFile()) continue;
+    const name = f.name;
+    if (name === 'review.mjs') continue;
+    const src = readFileSync(new URL(name, dir), 'utf8');
+    assert.ok(!/\.review(\.\w+|\[[^\]]+\])\s*=(?!=)/.test(src), `${name} writes review.*`);
+    assert.ok(!/verificationStatus\s*=(?!=)/.test(src), `${name} writes verificationStatus`);
   }
   const idx = readFileSync(new URL('../index.mjs', import.meta.url), 'utf8');
   assert.ok(!/\.review(\.\w+|\[[^\]]+\])\s*=(?!=)/.test(idx));

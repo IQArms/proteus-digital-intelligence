@@ -33,6 +33,10 @@ npm run start:server
 This starts the portable Node.js adapter using synthetic in-memory storage and the mock AI provider.
 It reuses the existing API handler and does not contact OpenKBS, S3, or external AI services.
 
+For independent Gemini validation, configure the server environment with `AI_PROVIDER=gemini` and a
+server-only `GEMINI_API_KEY`. Never put that key in frontend files. Gemini calls are not made by the test
+suite; the provider tests use mocked responses.
+
 ```
 functions/api/          Backend (Node.js 24, no npm dependencies)
   index.mjs             HTTP handler, action routing, permissions

@@ -19,6 +19,9 @@ Browser (site/)  ──HTTPS POST {action}──▶  API function (functions/api
   server. It preserves API parity without requiring OpenKBS Lambda hosting. Independent S3 and direct
   Gemini implementations remain future phases; local mock mode uses in-memory storage and a deterministic
   mock provider.
+* **AI providers**: `lib/provider.mjs` selects OpenKBS by default, mock mode for tests, or the direct
+  Gemini adapter when `AI_PROVIDER=gemini`. Providers return suggestions only; retrieval, identity matching,
+  quote verification, admission/quarantine and human review remain outside the provider.
 
 ## Research workflow
 

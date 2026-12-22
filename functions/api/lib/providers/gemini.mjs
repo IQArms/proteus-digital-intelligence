@@ -1,0 +1,65 @@
+import { ResearchUnavailableError } from '../search.mjs';
+
+const endpoint = (model, key) => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+const textOf = (j) => (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+const parseJson = (text) => { try { return JSON.parse(text); } catch { const m = String(text).match(/\{[\s\S]*\}|\[[\s\S]*\]/); try { return m ? JSON.parse(m[0]) : null; } catch { return null; } } };
+
+export class GeminiProviderError extends ResearchUnavailableError {
+  constructor(message, code = 'provider_unavailable', details = {}) { super(message); this.name = 'GeminiProviderError'; this.code = code; this.details = details; }
+}
+
+export function createGeminiProvider({ env = process.env, fetchImpl = globalThis.fetch, now = () => new Date().toISOString() } = {}) {
+  const key = env.GEMINI_API_KEY;
+  const model = env.GEMINI_MODEL || 'gemini-2.0-flash';
+  const validationModel = env.GEMINI_VALIDATION_MODEL || model;
+  const call = async (selectedModel, body, timeoutMs = 60000) => {
+    if (!key) throw new GeminiProviderError('Gemini API key is not configured', 'missing_configuration');
+    const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const response = await fetchImpl(endpoint(selectedModel, key), { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const json = await response.json().catch(() => null);
+      if (!response.ok) {
+        const status = response.status;
+        const code = status === 401 || status === 403 ? 'invalid_api_key' : status === 429 ? 'quota_exhausted' : status >= 500 ? 'service_unavailable' : 'provider_error';
+        throw new GeminiProviderError(`Gemini API returned HTTP ${status}`, code, { status });
+      }
+      if (!json?.candidates?.length) throw new GeminiProviderError('Gemini returned no candidates', 'malformed_response');
+      const usage = json.usageMetadata || null;
+      return { json, usage, model: selectedModel, timestamp: now() };
+    } catch (error) {
+      if (error instanceof GeminiProviderError) throw error;
+      throw new GeminiProviderError(error.name === 'AbortError' ? 'Gemini request timed out' : 'Gemini service unavailable', error.name === 'AbortError' ? 'timeout' : 'service_unavailable');
+    } finally { clearTimeout(timer); }
+  };
+  const structured = async (prompt, selectedModel = model, extra = {}) => {
+    const result = await call(selectedModel, { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' }, ...extra });
+    const parsed = parseJson(textOf(result.json));
+    if (!parsed) throw new GeminiProviderError('Gemini returned malformed structured output', 'malformed_response');
+    return { parsed, ...result };
+  };
+  return {
+    name: 'gemini',
+    async discover(queries) {
+      const result = await call(model, { contents: [{ role: 'user', parts: [{ text: `Search these queries on the public web and return only grounded results: ${queries.join('\n')}` }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0, maxOutputTokens: 1500 } });
+      const grounding = result.json.candidates?.[0]?.groundingMetadata;
+      const chunks = grounding?.groundingChunks || [];
+      if (!grounding || !chunks.some((c) => c.web?.uri)) throw new GeminiProviderError('Gemini response has no grounding metadata', 'search_unavailable');
+      return { executed: grounding.webSearchQueries || queries, links: chunks.filter((c) => c.web?.uri).map((c) => ({ url: c.web.uri, searchTitle: c.web.title || null, searchDomain: c.web.domain || null })), usage: result.usage, credits: 0, creditsBasis: 'provider_usage', provider: 'gemini', timestamp: result.timestamp };
+    },
+    async analyzePages(identity, categories, pages, { lang }) {
+      const { parsed, usage, timestamp } = await structured(`Extract only exact, contiguous quotes and grounded findings about ${identity.name}. Use only these pages. Return JSON {"pages":[]}. Language: ${lang}. Pages: ${JSON.stringify(pages)}`);
+      return { pages: Array.isArray(parsed.pages) ? parsed.pages : [], parseOk: true, usage, credits: 0, creditsBasis: 'provider_usage', provider: 'gemini', timestamp };
+    },
+    async semanticValidate(items) {
+      if (!items.length) return { results: [], usage: null, credits: 0, provider: 'gemini' };
+      const { parsed, usage, timestamp } = await structured(`Judge whether each quote supports its statement. Return JSON {"results":[{"id":"","verdict":"supports|partially_supports|does_not_support|contradicts","rationale":"","overstated":false}]}. Items: ${JSON.stringify(items)}`, validationModel);
+      return { results: Array.isArray(parsed.results) ? parsed.results.map((r) => ({ ...r, model: validationModel, timestamp })) : [], usage, credits: 0, creditsBasis: 'provider_usage', provider: 'gemini', timestamp };
+    },
+    async synthesize(org, findings, { lang }) {
+      const { parsed, usage, timestamp } = await structured(`Summarize only these admitted findings for ${org.name} in ${lang}. Return JSON with conflicts, summary, opportunities. Findings: ${JSON.stringify(findings)}`);
+      return { conflicts: Array.isArray(parsed.conflicts) ? parsed.conflicts : [], summary: typeof parsed.summary === 'string' ? parsed.summary : '', opportunities: parsed.opportunities || {}, usage, credits: 0, creditsBasis: 'provider_usage', provider: 'gemini', timestamp };
+    },
+    async health() { return { ok: !!key, provider: 'gemini', configured: !!key }; },
+    async usage(result) { return result?.usage || null; },
+  };
+}

@@ -74,6 +74,12 @@ logging and human review remain in the existing engine/review code.
 `OPTIONS` use the existing handler, preserving action names, authorization and error semantics. `GET
 /health` reports only liveness; `GET /ready` reports only a boolean readiness state and never performs an
 AI call or returns credentials.
+
+The direct Gemini adapter is selected only with server-side `AI_PROVIDER=gemini`. It requires
+`GEMINI_API_KEY`; optional model settings are `GEMINI_MODEL` and `GEMINI_VALIDATION_MODEL`. Grounding is
+mandatory for discovery. Missing grounding, provider quota/rate limits, invalid credentials, timeouts and
+malformed responses produce provider-unavailable errors; they do not create findings or bypass the
+evidence pipeline.
 # Concurrency conflicts
 
 Conditional write conflicts return HTTP 409 with an error code of `CONCURRENT_MODIFICATION`. The response does not expose ETags, storage paths, or credentials. Review conflicts instruct the operator to reload the latest record; research-step conflicts instruct the operator that another request is processing the step. Human review decisions are never automatically overwritten.

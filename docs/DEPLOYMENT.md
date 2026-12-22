@@ -50,6 +50,16 @@ requires no credentials and must not be used for production data.
 The adapter delegates all API requests to `index.mjs`; it does not duplicate business logic. `GET /health`
 is liveness and `GET /ready` is a non-invasive configuration check. No health check performs an AI call.
 
+### Direct Gemini provider
+
+Set `AI_PROVIDER=gemini`, `GEMINI_API_KEY` and optionally `GEMINI_MODEL` and
+`GEMINI_VALIDATION_MODEL`. The key is server-only and must never be placed in `site/` or logged. The
+provider uses Gemini's official `generateContent` API and grounding tool for public-web discovery. A
+response without grounding metadata is treated as `search_unavailable`; generated text is never accepted
+as a source URL. Provider errors such as invalid key, quota exhaustion, timeout, malformed response and
+service unavailability stop the current step without fabricating findings. Gemini usage metadata is
+reported when supplied; OpenKBS credit calculations are not reused and unknown prices are not invented.
+
 Function settings: Node.js 24, 512 MB, timeout 240 s (a discovery step may make 2 search attempts of up to 75 s each and then retrieves several pages; `STEP_LOCK_MS` in engine.mjs must stay above it). Deploy: `openkbs fn deploy api -t 240 -m 512`.
 
 ## Dependency inventory
