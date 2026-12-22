@@ -9,6 +9,7 @@ export class ApiError extends Error {
 }
 
 export async function api(action, params = {}) {
+  if (!API_BASE) throw new ApiError(503, 'API endpoint is not configured');
   const r = await fetch(API_BASE, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken() || ''}` },

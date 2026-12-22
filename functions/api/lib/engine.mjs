@@ -15,12 +15,15 @@ import { scanOfficialSite } from './site-scan.mjs';
 import { retrievePage, robotsCache } from './fetcher.mjs';
 import { canonicalUrl, hostOf, registrableDomain, decodeEntities } from './urls.mjs';
 import { discover, analyzePages, semanticValidate, synthesize, ResearchUnavailableError } from './search.mjs';
+import { defaultProvider, assertProvider } from './provider.mjs';
 import { buildIdentity, buildQueryPlan, markExecuted, marketplaceExclusion, classifySource, reliabilityFor, matchIdentity, selectPassage, CATEGORY_KEYWORDS } from './discovery.mjs';
 import { findQuote, stageFrom, dateFromQuote, natureByRules, admit, norm, SEMANTIC_VERDICTS } from './validate.mjs';
 import { incompleteIssue, groundingIssues, competencyIssue, regulatoryInfo, findDuplicates, findContradictions } from './quality.mjs';
 
 export const SCHEMA_VERSION_RUN = 'proteus-pillar2/1.1';
 export const METHODOLOGY_VERSION = 'pillar2-discovery/1.2';
+
+const providerFor = (ctx) => assertProvider(ctx.deps?.searchProvider || defaultProvider);
 export const TAXONOMY_BASE = 'proteus-p2-capabilities/1';
 export { reliabilityFor };
 
@@ -233,7 +236,7 @@ async function stepDiscovery(run, ctx, step, data) {
   }
   let d;
   try {
-    d = await (ctx.deps?.searchProvider?.discover || discover)(items.map((q) => q.query), { model: run.config.discoveryModel });
+    d = await providerFor(ctx).discover(items.map((q) => q.query), { model: run.config.discoveryModel });
   } catch (e) {
     const unavailable = e instanceof ResearchUnavailableError;
     items.forEach((q) => { q.status = unavailable ? 'service_unavailable' : 'failed'; q.error = String(e.message).slice(0, 300); });
@@ -321,7 +324,7 @@ async function stepAnalysis(run, ctx, step, data, settings) {
   const refs = pending.map(([id, p], i) => ({ ref: `S${i + 1}`, sourceId: id, url: p.url, title: p.title, text: p.text }));
   let a;
   try {
-    a = await (ctx.deps?.searchProvider?.analyzePages || analyzePages)(ctx.identity, cats, refs, { model: run.config.analysisModel, lang: run.lang });
+      a = await providerFor(ctx).analyzePages(ctx.identity, cats, refs, { model: run.config.analysisModel, lang: run.lang });
   } catch (e) {
     cov.status = e instanceof ResearchUnavailableError ? 'service_unavailable' : 'failed';
     cov.note = String(e.message).slice(0, 300);
@@ -372,7 +375,7 @@ async function stepAnalysis(run, ctx, step, data, settings) {
   else if (toCheck.length && overBudget(run, 0.4)) semNote = 'Semantic validation skipped: run credit limit reached.';
   else if (toCheck.length) {
     try {
-      const v = await (ctx.deps?.searchProvider?.semanticValidate || semanticValidate)(toCheck.map((c, i) => ({ id: `F${i + 1}`, quote: c.rec.quote, statement: c.rec.finding })), { model: run.config.validationModel });
+      const v = await providerFor(ctx).semanticValidate(toCheck.map((c, i) => ({ id: `F${i + 1}`, quote: c.rec.quote, statement: c.rec.finding })), { model: run.config.validationModel });
       addUsage(run, step.id, 'semantic_validation', run.config.validationModel, v);
       toCheck.forEach((c, i) => { const r = v.results.find((x) => x.id === `F${i + 1}`); if (r) sem.set(c.rec.id, r); });
     } catch (e) { semNote = `Semantic validation unavailable: ${String(e.message).slice(0, 200)}`; }
@@ -412,7 +415,7 @@ async function stepConsolidate(run, ctx, step, data, settings, org) {
   const admitted = () => evidence.filter((e) => e.admission.status === 'evidence');
   if (admitted().length && !overBudget(run, 0.4)) {
     try {
-      const syn = await (ctx.deps?.searchProvider?.synthesize || synthesize)(org, admitted(), { model: run.config.synthesisModel, lang: run.lang });
+      const syn = await providerFor(ctx).synthesize(org, admitted(), { model: run.config.synthesisModel, lang: run.lang });
       addUsage(run, step.id, 'synthesis', run.config.synthesisModel, syn);
       for (const c of syn.conflicts) {
         if (!Array.isArray(c.ids) || c.ids.length < 2 || !c.ids.every((id) => evidence.some((e) => e.id === id))) continue;

@@ -15,11 +15,19 @@ up to ~150 s, more than the CDN origin timeout.
 ## Standalone Vercel frontend
 
 Set the Vercel project **Root Directory** to the repository root and use the committed `vercel.json`.
-It serves the static `site/` directory and rewrites SPA routes to `site/index.html`. Before deployment,
-set the environment-specific public API URL in `site/config.js` (`PROTEUS_CONFIG.API_BASE`) to the
-OpenKBS function URL. This value is an endpoint, not a credential; bearer tokens remain in browser
-`sessionStorage` and administrator/API secrets must never be placed in frontend files or Vercel client
-environment variables. Configure the matching Vercel origin in the OpenKBS API `CORS_ORIGINS` allowlist.
+It serves the static `site/` directory and rewrites SPA routes to `site/index.html`. Configure the
+provider-specific public API URL in the separately replaceable `site/config.js`:
+`PROTEUS_CONFIG.API_BASE`. This file can be changed independently of the frontend bundle, so replacing
+OpenKBS with another compatible backend does not require rebuilding the frontend. The value is an
+endpoint, not a credential; bearer tokens remain in browser `sessionStorage` and administrator/API
+secrets must never be placed in frontend files or Vercel client environment variables. Configure the
+matching Vercel origin in the backend CORS allowlist (`CORS_ORIGINS` for the current API).
+
+For a backend replacement, preserve the documented action names, JSON request/response shapes, HTTP
+status semantics, Bearer authentication, organization authorization, and review/audit invariants in
+`docs/API.md`. Implement the adapter behind the same endpoint contract; do not move provider keys into
+the browser. Validate the replacement against the existing synthetic test suite before switching the
+`site/config.js` endpoint.
 
 ## Environment variables
 
