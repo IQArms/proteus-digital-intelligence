@@ -29,6 +29,12 @@ const ICONS = {
   menu: '<path d="M3 12h18M3 6h18M3 18h18"/>',
   refresh: '<path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/>',
 };
+// CSP (style-src 'self') blocks style="" attributes in HTML strings, but not the CSSOM:
+// views render data-w="<percent>" and the width is applied here after rendering.
+export function applyWidths(root) {
+  root.querySelectorAll('[data-w]').forEach((n) => { n.style.width = `${Number(n.dataset.w) || 0}%`; });
+}
+
 export const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
 export function toast(msg, isError = false) {

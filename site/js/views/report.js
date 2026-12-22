@@ -29,7 +29,7 @@ export function renderReport(el, { org, run, evidence, sources, capabilityMap },
   const count = (k, v) => active.filter((e) => e[k] === v).length;
 
   el.innerHTML = `
-    <div class="row no-print" style="margin-bottom:1rem">
+    <div class="row no-print u-mb-1">
       <button class="btn" id="print">${icon('print')}${esc(t('report.print'))}</button>
       ${canExport ? `<button class="btn ghost" data-exp="json">${icon('download')}${esc(t('report.json'))}</button>
       <button class="btn ghost" data-exp="csv">${icon('download')}${esc(t('report.csv'))}</button>` : ''}
@@ -38,7 +38,7 @@ export function renderReport(el, { org, run, evidence, sources, capabilityMap },
       <div class="eyebrow">PROTEUS 2035 · ${esc(t('app.pillar'))}</div>
       <h1>${esc(t('report.title'))}</h1>
       <p class="muted">${esc(org.name)} · ${esc(fmtDate(run.completedAt || run.createdAt, false))} · <span class="mono">${esc(run.id)}</span></p>
-      <p class="small" style="margin-top:.8rem">${esc(t('report.legend'))}</p>
+      <p class="small u-mt-08">${esc(t('report.legend'))}</p>
 
       <h2>1. ${esc(t('report.s1'))}</h2>
       <table><tbody>
@@ -52,12 +52,12 @@ export function renderReport(el, { org, run, evidence, sources, capabilityMap },
 
       <h2>2. ${esc(t('report.s2'))}</h2>
       <p>${esc(t('report.s2text'))}</p>
-      <p class="small muted" style="margin-top:.5rem">${esc(t('report.models'))}: ${esc(run.config.searchModel)}, ${esc(run.config.synthesisModel)}</p>
+      <p class="small muted u-mt-05">${esc(t('report.models'))}: ${esc(run.config.searchModel)}, ${esc(run.config.synthesisModel)}</p>
 
       <h2>3. ${esc(t('report.s3'))}</h2>
       <p>${esc(t('run.started'))}: ${esc(fmtDate(run.createdAt))} · ${esc(t(`run.status.${run.status}`))}: ${esc(fmtDate(run.completedAt))}</p>
       <p>${esc(t('report.categories'))}: ${capabilityMap.map((c) => `${esc(c.code)} ${esc(tl(c.label))}`).join(', ')}</p>
-      ${run.limitations.length ? `<p class="small" style="margin-top:.5rem"><strong>${esc(t('run.limitations'))}:</strong></p><ul class="small" style="padding-left:1rem">${run.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
+      ${run.limitations.length ? `<p class="small u-mt-05"><strong>${esc(t('run.limitations'))}:</strong></p><ul class="small u-pl-1">${run.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
 
       ${catSections}
 
@@ -68,22 +68,22 @@ export function renderReport(el, { org, run, evidence, sources, capabilityMap },
         <tr><td>${esc(t('type.observed_fact'))} / ${esc(t('type.organizational_claim'))} / ${esc(t('type.ai_inference'))}</td><td>${count('evidenceType', 'observed_fact')} / ${count('evidenceType', 'organizational_claim')} / ${count('evidenceType', 'ai_inference')}</td></tr>
         <tr><td>${esc(t('profile.sources'))}</td><td>${refNo.size}</td></tr>
       </tbody></table>
-      ${run.summary?.text ? `<p style="margin-top:.6rem"><span class="badge b-ai-gen">${esc(t('ai.generated'))}</span> ${esc(run.summary.text)}</p>` : ''}
+      ${run.summary?.text ? `<p class="u-mt-06"><span class="badge b-ai-gen">${esc(t('ai.generated'))}</span> ${esc(run.summary.text)}</p>` : ''}
 
       <h2>${sec + 2}. ${esc(t('report.s12'))}</h2>
       ${capabilityMap.map((c) => `<p><strong>${esc(c.code)} ${esc(tl(c.label))}:</strong> ${c.status === 'evidence_available' ? '' : `${esc(t(`status.${c.status}`))}. `}${c.gaps.map(esc).join(' · ') || (c.status === 'evidence_available' ? esc(t('map.none')) : '')}</p>`).join('')}
 
       <h2>${sec + 3}. ${esc(t('report.s13'))}</h2>
-      ${unverified.length ? `<ul style="padding-left:1rem">${unverified.map((e) => `<li>${esc(e.finding)} <span class="mono muted">${esc(e.id)}</span> ${refs(e)}</li>`).join('')}</ul>` : `<p>${esc(t('report.allVerified'))}</p>`}
+      ${unverified.length ? `<ul class="u-pl-1">${unverified.map((e) => `<li>${esc(e.finding)} <span class="mono muted">${esc(e.id)}</span> ${refs(e)}</li>`).join('')}</ul>` : `<p>${esc(t('report.allVerified'))}</p>`}
 
       <h2>${sec + 4}. ${esc(t('report.s14'))} <span class="badge b-ai-gen">${esc(t('ai.generated'))}</span></h2>
       <p class="small muted">${esc(t('map.opportunitiesNote'))}</p>
-      ${capabilityMap.filter((c) => c.opportunities.items.length).map((c) => `<p><strong>${esc(c.code)} ${esc(tl(c.label))}:</strong></p><ul style="padding-left:1rem">${c.opportunities.items.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>`).join('') || `<p>${esc(t('map.none'))}</p>`}
+      ${capabilityMap.filter((c) => c.opportunities.items.length).map((c) => `<p><strong>${esc(c.code)} ${esc(tl(c.label))}:</strong></p><ul class="u-pl-1">${c.opportunities.items.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>`).join('') || `<p>${esc(t('map.none'))}</p>`}
 
       <h2>${sec + 5}. ${esc(t('report.s15'))}</h2>
       <ol class="refs">${[...refNo.keys()].map((id) => { const s = srcById[id]; return s ? `<li>${esc(s.title)}. ${esc(s.publisher)}. ${link(s.url)} (${esc(t(`tier.${s.reliability.tier}`))}; ${esc(t('ev.retrieved'))} ${esc(fmtDate(s.retrievedAt, false))})</li>` : '<li>—</li>'; }).join('')}</ol>
 
-      <p class="small muted" style="margin-top:2rem;border-top:1px solid var(--line);padding-top:1rem">${esc(t('report.disclaimer'))}</p>
+      <p class="small muted u-mt-2 u-bt-line u-pt-1">${esc(t('report.disclaimer'))}</p>
     </article>`;
 
   el.querySelector('#print').addEventListener('click', () => window.print());

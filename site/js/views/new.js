@@ -10,7 +10,7 @@ export default async function newView({ el, user, navigate }) {
   const opt = `<span class="muted small">(${esc(t('new.optional'))})</span>`;
   el.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">${esc(t('nav.workspace'))}</div><h1>${esc(t('new.title'))}</h1></div></div>
-    <div class="grid grid-2 fade-in" style="align-items:start">
+    <div class="grid grid-2 fade-in u-items-start">
       <form id="f" class="card" novalidate>
         <div class="field"><label for="name">${esc(t('new.name'))} *</label><input id="name" name="name" required maxlength="200"></div>
         <div class="field"><label for="website">${esc(t('new.website'))} *</label><input id="website" name="website" required placeholder="https://www.example.hu" inputmode="url"></div>

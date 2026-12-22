@@ -20,9 +20,9 @@ const natureBadge = (n) => (n ? badge(`nat-${n}`, tr('nature', n)) : '');
 const idBadge = (s) => badge(`id-${s}`, tr('idst', s));
 const checkMark = (s) => (s === 'pass' ? `<span class="chk ok">✓ ${esc(t('chk.pass'))}</span>` : s === 'fail' ? `<span class="chk bad">✗ ${esc(t('chk.fail'))}</span>` : '<span class="chk">—</span>');
 const reasonList = (reasons = []) => reasons.length
-  ? `<ul class="small" style="padding-left:1rem">${reasons.map((r) => `<li><strong>${esc(tr('reason', r.code))}</strong>${r.detail ? ` <span class="muted">${esc(r.detail)}</span>` : ''}</li>`).join('')}</ul>` : '—';
+  ? `<ul class="small u-pl-1">${reasons.map((r) => `<li><strong>${esc(tr('reason', r.code))}</strong>${r.detail ? ` <span class="muted">${esc(r.detail)}</span>` : ''}</li>`).join('')}</ul>` : '—';
 
-export const legacyBanner = (run) => `<div class="notice" style="margin-bottom:1rem"><strong>${esc(t('legacy.title'))}</strong> ${esc(t('legacy.text'))}${run?.annotation?.text ? `<br><em>${esc(run.annotation.text)}</em>` : ''}</div>`;
+export const legacyBanner = (run) => `<div class="notice u-mb-1"><strong>${esc(t('legacy.title'))}</strong> ${esc(t('legacy.text'))}${run?.annotation?.text ? `<br><em>${esc(run.annotation.text)}</em>` : ''}</div>`;
 
 // ---------- Evidence card ----------
 function evidenceCard(ev, { run, settings, reviewable, sourcesById }) {
@@ -51,9 +51,9 @@ function evidenceCard(ev, { run, settings, reviewable, sourcesById }) {
       <span>${idBadge(ev.identityStatus)}</span>
       ${ev.reportedDate || ev.publishedDate ? `<span>${esc(t('ev.published'))}: ${esc(ev.reportedDate || ev.publishedDate)}</span>` : ''}
     </div>
-    ${ev.admission?.status === 'quarantined' ? `<div class="small" style="margin-top:.4rem"><strong>${esc(t('adm.reasons'))}:</strong>${reasonList(ev.admission.reasons)}</div>` : ''}
+    ${ev.admission?.status === 'quarantined' ? `<div class="small u-mt-04"><strong>${esc(t('adm.reasons'))}:</strong>${reasonList(ev.admission.reasons)}</div>` : ''}
     <details><summary>${esc(t('ev.details'))}</summary>
-      <h4 style="margin-top:.6rem">${esc(t('chk.system'))}</h4>
+      <h4 class="u-mt-06">${esc(t('chk.system'))}</h4>
       <dl class="kv">
         ${kv('chk.sourceRetrieved', `${checkMark(c.sourceRetrieved?.status)} <span class="small muted">HTTP ${esc(c.sourceRetrieved?.httpStatus ?? '—')} · ${esc(fmtDate(c.sourceRetrieved?.at))}</span>`)}
         ${kv('chk.quoteFound', `${checkMark(c.quoteFound?.status)} <span class="small muted">${esc(c.quoteFound?.method || c.quoteFound?.note || '')}</span>`)}
@@ -64,15 +64,15 @@ function evidenceCard(ev, { run, settings, reviewable, sourcesById }) {
         ${kv('ev.reportedDate', ev.reportedDate ? `${esc(ev.reportedDate)} <span class="small muted">(${esc(t('chk.fromQuote'))})</span>` : '—')}
         ${kv('adm.title', `${admBadge(ev.admission?.status)} ${reasonList(ev.admission?.reasons)}${ev.admission?.release ? `<div class="small">${esc(t('adm.released'))}: ${esc(ev.admission.release.by?.name)} · ${esc(fmtDate(ev.admission.release.at))}<br>${esc(ev.admission.release.justification)}</div>` : ''}`)}
       </dl>
-      <h4 style="margin-top:.6rem">${esc(t('chk.ai'))} ${aiBadge()}</h4>
+      <h4 class="u-mt-06">${esc(t('chk.ai'))} ${aiBadge()}</h4>
       <dl class="kv">
         ${kv('chk.semantic', sem.verdict ? `${esc(tr('sem', sem.verdict))}${sem.overstated ? ` · ${esc(t('sem.overstated'))}` : ''} <span class="small muted">${esc(sem.rationale || '')} ${sem.aiAssisted === false ? esc(t('chk.ruleObservation')) : ''}</span>` : `<span class="muted small">${esc(sem.note || '—')}</span>`)}
       </dl>
-      <h4 style="margin-top:.6rem">${esc(t('rv.title'))}</h4>
+      <h4 class="u-mt-06">${esc(t('rv.title'))}</h4>
       <dl class="kv">${LAYERS.map((l) => kv(`rv.${l}`, rev(l))).join('')}
         ${kv('ev.comments', ev.reviewerComments?.length ? ev.reviewerComments.map((x) => `<div><strong>${esc(x.by)}</strong> <span class="muted small">${esc(fmtDate(x.at))}</span><br>${esc(x.text)}</div>`).join('') : '—')}
       </dl>
-      <h4 style="margin-top:.6rem">${esc(t('ev.provenance'))}</h4>
+      <h4 class="u-mt-06">${esc(t('ev.provenance'))}</h4>
       <dl class="kv">
         ${kv('ev.source', `${esc(ev.sourceTitle || '')}<br>${link(ev.sourceUrl)}${ev.originalUrl && ev.originalUrl !== ev.sourceUrl ? `<div class="small muted">${esc(t('src.originalUrl'))}: ${esc(ev.originalUrl)}</div>` : ''}`)}
         ${kv('src.relationship', esc(tr('rel', ev.relationship)))}
@@ -88,25 +88,25 @@ function evidenceCard(ev, { run, settings, reviewable, sourcesById }) {
       <div class="row">
         <select data-r="layer" aria-label="${esc(t('rv.layer'))}">${LAYERS.map((l) => `<option value="${l}">${esc(t(`rv.${l}`))}</option>`).join('')}</select>
         <select data-r="decision" aria-label="${esc(t('rv.decision'))}">${['confirmed', 'rejected', 'cleared'].map((d) => `<option value="${d}">${esc(tr('dec', d))}</option>`).join('')}</select>
-        <input data-r="justification" placeholder="${esc(t('rv.justification'))}" aria-label="${esc(t('rv.justification'))}" style="flex:1;min-width:200px">
+        <input class="u-flex-1 u-minw-200" data-r="justification" placeholder="${esc(t('rv.justification'))}" aria-label="${esc(t('rv.justification'))}">
         <button class="btn sm" data-act="review">${icon('check')}${esc(t('rv.save'))}</button>
       </div>
-      <div class="row" style="margin-top:.4rem">
-        <input data-r="comment" placeholder="${esc(t('review.comment'))}" aria-label="${esc(t('review.comment'))}" style="flex:1;min-width:180px">
+      <div class="row u-mt-04">
+        <input class="u-flex-1 u-minw-180" data-r="comment" placeholder="${esc(t('review.comment'))}" aria-label="${esc(t('review.comment'))}">
         <button class="btn ghost sm" data-act="comment">${esc(t('review.addComment'))}</button>
       </div>
-      <details style="margin-top:.4rem"><summary class="small">${esc(t('rv.reclassify'))}</summary>
-        <div class="row" style="margin-top:.4rem">
+      <details class="u-mt-04"><summary class="small">${esc(t('rv.reclassify'))}</summary>
+        <div class="row u-mt-04">
           <select data-r="category">${(run.taxonomy?.categories || []).filter((x) => x.id !== ev.category).map((x) => `<option value="${esc(x.id)}">${esc(x.code)} · ${esc(tl(x.label))}</option>`).join('')}</select>
-          <input data-r="rcJustification" placeholder="${esc(t('rv.justification'))}" style="flex:1;min-width:200px">
+          <input class="u-flex-1 u-minw-200" data-r="rcJustification" placeholder="${esc(t('rv.justification'))}">
           <button class="btn ghost sm" data-act="reclassify">${esc(t('rv.reclassify'))}</button>
         </div></details>
-      ${ev.admission?.status === 'quarantined' ? `<details style="margin-top:.4rem"><summary class="small">${esc(t('rv.release'))}</summary>
+      ${ev.admission?.status === 'quarantined' ? `<details class="u-mt-04"><summary class="small">${esc(t('rv.release'))}</summary>
         <p class="small muted">${esc(t('rv.releaseNote'))}</p>
-        <div class="stack" style="margin-top:.4rem;gap:.4rem">
+        <div class="stack u-mt-04 u-gap-04">
           <input data-r="revisedFinding" placeholder="${esc(t('rv.revisedFinding'))}">
           <input data-r="supportIds" placeholder="${esc(t('rv.supportIds'))}" class="mono">
-          <div class="row"><input data-r="relJustification" placeholder="${esc(t('rv.justification'))}" style="flex:1;min-width:200px">
+          <div class="row"><input class="u-flex-1 u-minw-200" data-r="relJustification" placeholder="${esc(t('rv.justification'))}">
           <button class="btn ghost sm" data-act="release">${esc(t('rv.release'))}</button></div>
         </div></details>` : ''}
     </div>` : ''}
@@ -121,7 +121,7 @@ export function evidenceList11(el, data, ctx, { mode }) {
   const uniq = (fn) => [...new Set(data.evidence.map(fn).filter(Boolean))];
   const sel = (key, values, labelFn, title) => `<select data-f="${key}" aria-label="${esc(title)}"><option value="">${esc(title)}: ${esc(t('ev.all'))}</option>${values.map((v) => `<option value="${esc(v)}"${f[key] === v ? ' selected' : ''}>${esc(labelFn(v))}</option>`).join('')}</select>`;
   el.innerHTML = `
-    ${mode === 'review' ? `<div class="notice info" style="margin-bottom:1rem">${esc(t('rv.note'))}</div>${reviewable ? '' : `<div class="notice" style="margin-bottom:1rem">${esc(run.sealed ? t('review.readonly') : t('rv.notSealed'))}</div>`}` : `<div class="notice info" style="margin-bottom:1rem">${esc(t('adm.note'))}</div>`}
+    ${mode === 'review' ? `<div class="notice info u-mb-1">${esc(t('rv.note'))}</div>${reviewable ? '' : `<div class="notice u-mb-1">${esc(run.sealed ? t('review.readonly') : t('rv.notSealed'))}</div>`}` : `<div class="notice info u-mb-1">${esc(t('adm.note'))}</div>`}
     <div class="filters no-print">
       <input data-f="q" type="search" placeholder="${esc(t('ev.search'))}" aria-label="${esc(t('ev.search'))}">
       ${sel('cat', uniq((e) => e.category), (v) => catLabel(run, settings, v), t('ev.category'))}
@@ -169,7 +169,7 @@ export function evidenceList11(el, data, ctx, { mode }) {
 // ---------- Hypotheses (not evidence) ----------
 export function hypothesesTab(el, { hypotheses }, { run, settings }) {
   el.innerHTML = `
-    <div class="notice info" style="margin-bottom:1rem">${esc(t('hyp.note'))}</div>
+    <div class="notice info u-mb-1">${esc(t('hyp.note'))}</div>
     ${hypotheses.length ? `<div class="table-wrap"><table>
       <thead><tr><th>${esc(t('ev.category'))}</th><th>${esc(t('hyp.statement'))}</th><th>${esc(t('ev.source'))}</th><th>${esc(t('hyp.reason'))}</th></tr></thead>
       <tbody>${hypotheses.map((h) => `<tr><td class="small">${esc(catLabel(run, settings, h.category))}</td>
@@ -184,17 +184,17 @@ export function sourcesTab11(el, data, ctx) {
   const canReview = ['admin', 'reviewer'].includes(user.role) && run.sealed;
   const draw = () => {
     el.innerHTML = `
-      <div class="notice info" style="margin-bottom:1rem">${esc(t('src.note11'))}</div>
+      <div class="notice info u-mb-1">${esc(t('src.note11'))}</div>
       <div class="table-wrap"><table>
         <thead><tr><th>${esc(t('ev.source'))}</th><th>${esc(t('src.type'))}</th><th>${esc(t('src.relationship'))}</th><th>${esc(t('src.identity'))}</th><th>${esc(t('src.retrieval'))}</th><th>${esc(t('ev.published'))}</th><th>${esc(t('src.usedBy'))}</th></tr></thead>
         <tbody>${data.sources.map((s) => `<tr data-src="${esc(s.id)}">
-          <td style="max-width:360px">${link(s.url, s.title)}<div class="small muted" style="word-break:break-all">${esc(s.url)}</div><div class="small muted">${esc(tr('method', s.collectionMethod))}${s.language ? ` · ${esc(s.language)}` : ''}</div></td>
+          <td class="u-maxw-360">${link(s.url, s.title)}<div class="small muted u-break-all">${esc(s.url)}</div><div class="small muted">${esc(tr('method', s.collectionMethod))}${s.language ? ` · ${esc(s.language)}` : ''}</div></td>
           <td class="small">${esc(tr('stype', s.sourceType))}${s.personalProfile ? `<br>${badge('b-flag', t('src.personal'))}` : ''}</td>
           <td class="small">${esc(tr('rel', s.relationship))}</td>
           <td class="small">${idBadge(s.identity?.status)}<div class="muted">${sigList(s.identity?.signals)}${s.identity?.negative?.length ? ` · ${sigList(s.identity.negative)}` : ''}</div>
             ${s.identity?.review ? `<div>${esc(t('src.identityReview'))}: <strong>${esc(tr('idst', s.identity.review.decision))}</strong> · ${esc(s.identity.review.by?.name)}<br><span class="muted">${esc(s.identity.review.justification)}</span></div>` : ''}
-            ${canReview && s.retrieval?.status === 'retrieved' ? `<div class="row no-print" style="margin-top:.3rem"><select data-i="decision">${['confirmed', 'mismatch', 'cleared'].map((d) => `<option value="${d}">${esc(tr('idst', d))}</option>`).join('')}</select>
-              <input data-i="justification" placeholder="${esc(t('rv.justification'))}" style="min-width:140px"><button class="btn ghost sm" data-idrev>${esc(t('rv.save'))}</button></div>` : ''}</td>
+            ${canReview && s.retrieval?.status === 'retrieved' ? `<div class="row no-print u-mt-03"><select data-i="decision">${['confirmed', 'mismatch', 'cleared'].map((d) => `<option value="${d}">${esc(tr('idst', d))}</option>`).join('')}</select>
+              <input class="u-minw-140" data-i="justification" placeholder="${esc(t('rv.justification'))}"><button class="btn ghost sm" data-idrev>${esc(t('rv.save'))}</button></div>` : ''}</td>
           <td class="small">${esc(tr('ret', s.retrieval?.status))}${s.httpStatus ? ` (${esc(s.httpStatus)})` : ''}<br><span class="muted">${esc(fmtDate(s.retrievedAt))}</span></td>
           <td class="small">${esc(s.publishedDate || '—')}</td><td>${s.usedBy.length}</td></tr>`).join('')}</tbody>
       </table></div>`;
@@ -218,25 +218,25 @@ export function sourcesTab11(el, data, ctx) {
 export function mapTab11(el, { org, evidence, capabilityMap }) {
   const byId = Object.fromEntries(evidence.map((e) => [e.id, e]));
   el.innerHTML = `
-    <div class="notice info" style="margin-bottom:1.2rem">${esc(t('map.note'))} ${esc(t('map.note11'))}</div>
+    <div class="notice info u-mb-12">${esc(t('map.note'))} ${esc(t('map.note11'))}</div>
     <div class="grid grid-2">${capabilityMap.map((c) => {
       const ind = c.indicatorIds.map((id) => byId[id]).filter(Boolean);
       const n = c.counts;
       return `<article class="cap">
-        <div class="cap-head"><span class="cap-code">${esc(c.code)}</span><div style="flex:1"><h3>${esc(tl(c.label))}</h3>
+        <div class="cap-head"><span class="cap-code">${esc(c.code)}</span><div class="u-flex-1"><h3>${esc(tl(c.label))}</h3>
           <div class="small muted">${esc(t('cov.title'))}: ${esc(tr('cov', c.coverage?.status))}</div></div></div>
         <div class="cap-status st-${c.status}">${esc(tr('status', c.status))}</div>
         <div class="cap-body">
           <div class="small">${n.indicators} ${esc(t('map.indicatorsShort'))} · ${n.verified} ${esc(t('vs.verified').toLowerCase())} · ${n.quarantined} ${esc(t('adm.quarantined').toLowerCase())} · ${n.hypotheses} ${esc(t('hyp.short'))}</div>
           <div class="small muted">${n.organizationalClaims} ${esc(t('nature.organizational_claim'))} · ${n.technicalObservations} ${esc(t('nature.technical_observation'))} · ${n.thirdPartyReports} ${esc(t('nature.third_party_report'))}</div>
-          <h4 style="margin-top:.8rem">${esc(t('map.indicators'))}</h4>
-          ${ind.length ? `<ul style="padding-left:1rem">${ind.slice(0, 6).map((e) => `<li>${esc(e.finding)} <span class="muted small">(${esc(tr('nature', e.nature))}${e.publisher ? `, ${esc(e.publisher)}` : ''}${e.verificationStatus === 'verified' ? `, ${esc(t('vs.verified'))}` : ''})</span></li>`).join('')}</ul>${ind.length > 6 ? `<p class="small muted">+${ind.length - 6}</p>` : ''}` : `<p class="muted small">${esc(t('map.noIndicators'))}</p>`}
-          <h4 style="margin-top:.8rem">${esc(t('map.gaps'))}</h4>
-          ${c.gaps.length ? `<ul style="padding-left:1rem" class="small">${c.gaps.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : `<p class="muted small">${esc(t('map.none'))}</p>`}
-          <h4 style="margin-top:.8rem">${esc(t('map.opportunities'))} ${aiBadge()}</h4>
+          <h4 class="u-mt-08">${esc(t('map.indicators'))}</h4>
+          ${ind.length ? `<ul class="u-pl-1">${ind.slice(0, 6).map((e) => `<li>${esc(e.finding)} <span class="muted small">(${esc(tr('nature', e.nature))}${e.publisher ? `, ${esc(e.publisher)}` : ''}${e.verificationStatus === 'verified' ? `, ${esc(t('vs.verified'))}` : ''})</span></li>`).join('')}</ul>${ind.length > 6 ? `<p class="small muted">+${ind.length - 6}</p>` : ''}` : `<p class="muted small">${esc(t('map.noIndicators'))}</p>`}
+          <h4 class="u-mt-08">${esc(t('map.gaps'))}</h4>
+          ${c.gaps.length ? `<ul class="small u-pl-1">${c.gaps.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : `<p class="muted small">${esc(t('map.none'))}</p>`}
+          <h4 class="u-mt-08">${esc(t('map.opportunities'))} ${aiBadge()}</h4>
           <p class="small muted">${esc(t('map.opportunitiesNote'))}</p>
-          ${c.opportunities.items.length ? `<ul style="padding-left:1rem" class="small">${c.opportunities.items.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>` : `<p class="muted small">${esc(t('map.none'))}</p>`}
-          <p style="margin-top:.8rem"><a href="/org/${esc(org.id)}/evidence?cat=${esc(c.id)}" data-link>${esc(t('map.viewEvidence'))} →</a></p>
+          ${c.opportunities.items.length ? `<ul class="small u-pl-1">${c.opportunities.items.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>` : `<p class="muted small">${esc(t('map.none'))}</p>`}
+          <p class="u-mt-08"><a href="/org/${esc(org.id)}/evidence?cat=${esc(c.id)}" data-link>${esc(t('map.viewEvidence'))} →</a></p>
         </div></article>`;
     }).join('')}</div>`;
 }
@@ -244,7 +244,7 @@ export function mapTab11(el, { org, evidence, capabilityMap }) {
 export function coverageTable(run, capabilityMap) {
   return `<div class="table-wrap"><table>
     <thead><tr><th>${esc(t('ev.category'))}</th><th>${esc(t('cov.title'))}</th><th>${esc(t('cov.queries'))}</th><th>${esc(t('cov.links'))}</th><th>${esc(t('cov.retrieved'))}</th><th>${esc(t('cov.analyzed'))}</th><th>${esc(t('adm.evidence'))}</th><th>${esc(t('adm.quarantined'))}</th><th>${esc(t('hyp.short'))}</th></tr></thead>
-    <tbody>${capabilityMap.map((c) => { const v = run.coverage?.[c.id] || {}; return `<tr><td>${esc(c.code)} ${esc(tl(c.label))}</td><td>${esc(tr('cov', v.status))}${v.note ? `<div class="small muted">${esc(v.note)}</div>` : ''}${v.searchAttempts?.length > 1 ? `<div class="small muted">${esc(t('run.attempts'))}: ${v.searchAttempts.map((x) => `${x.n}. ${esc(t(`run.attempt.${x.outcome}`))}`).join(' · ')}</div>` : ''}${v.excludedLinks?.length ? `<details class="small"><summary class="muted">${esc(t('cov.excluded'))} (${v.excludedLinks.length})</summary><ul style="padding-left:1rem">${v.excludedLinks.map((x) => `<li><span class="mono" style="word-break:break-all">${esc(x.url)}</span><div class="muted">${esc(t(`cov.exclRule.${x.rule}`))} · ${esc(x.marketplace)}</div></li>`).join('')}</ul></details>` : ''}</td>
+    <tbody>${capabilityMap.map((c) => { const v = run.coverage?.[c.id] || {}; return `<tr><td>${esc(c.code)} ${esc(tl(c.label))}</td><td>${esc(tr('cov', v.status))}${v.note ? `<div class="small muted">${esc(v.note)}</div>` : ''}${v.searchAttempts?.length > 1 ? `<div class="small muted">${esc(t('run.attempts'))}: ${v.searchAttempts.map((x) => `${x.n}. ${esc(t(`run.attempt.${x.outcome}`))}`).join(' · ')}</div>` : ''}${v.excludedLinks?.length ? `<details class="small"><summary class="muted">${esc(t('cov.excluded'))} (${v.excludedLinks.length})</summary><ul class="u-pl-1">${v.excludedLinks.map((x) => `<li><span class="mono u-break-all">${esc(x.url)}</span><div class="muted">${esc(t(`cov.exclRule.${x.rule}`))} · ${esc(x.marketplace)}</div></li>`).join('')}</ul></details>` : ''}</td>
       <td>${v.queriesExecuted ?? 0}/${v.queriesPlanned ?? 0}</td><td>${v.linksReturned ?? 0}</td><td>${v.retrieved ?? 0}</td><td>${v.analyzedSources ?? 0}</td><td>${v.evidence ?? 0}</td><td>${v.quarantined ?? 0}</td><td>${v.hypotheses ?? 0}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 
@@ -272,7 +272,7 @@ export function renderReport11(el, { org, run, evidence, sources, hypotheses, ca
       ${items.length ? `<table><thead><tr><th>${esc(t('ev.status'))}</th><th>${esc(t('ev.nature'))}</th><th>${esc(t('profile.findings'))}</th><th>${esc(t('ev.source'))}</th></tr></thead><tbody>${items.map(row).join('')}</tbody></table>` : `<p class="small muted">${esc(t('map.noIndicators'))}</p>`}`;
   }).join('');
   el.innerHTML = `
-    <div class="row no-print" style="margin-bottom:1rem">
+    <div class="row no-print u-mb-1">
       <button class="btn" id="print">${icon('print')}${esc(t('report.print'))}</button>
       ${canExport ? `<button class="btn ghost" data-exp="json">${icon('download')}${esc(t('report.json'))}</button>
       <button class="btn ghost" data-exp="csv">${icon('download')}${esc(t('report.csv'))}</button>
@@ -282,7 +282,7 @@ export function renderReport11(el, { org, run, evidence, sources, hypotheses, ca
       <div class="eyebrow">PROTEUS 2035 · ${esc(t('app.pillar'))}</div>
       <h1>${esc(t('report.title'))}</h1>
       <p class="muted">${esc(org.name)} · ${esc(fmtDate(run.completedAt || run.createdAt, false))} · <span class="mono">${esc(run.id)}</span></p>
-      <p class="small" style="margin-top:.8rem">${esc(t('report.legend11'))}</p>
+      <p class="small u-mt-08">${esc(t('report.legend11'))}</p>
       <h2>1. ${esc(t('report.s1'))}</h2>
       <table><tbody>
         <tr><td>${esc(t('new.name'))}</td><td>${esc(org.name)}${run.identity?.legalName ? ` (${esc(run.identity.legalName)})` : ''}</td></tr>
@@ -292,7 +292,7 @@ export function renderReport11(el, { org, run, evidence, sources, hypotheses, ca
       </tbody></table>
       <h2>2. ${esc(t('report.s2'))}</h2>
       <p>${esc(t('report.s2text11'))}</p>
-      <table class="small" style="margin-top:.5rem"><tbody>
+      <table class="small u-mt-05"><tbody>
         <tr><td>${esc(t('ver.methodology'))}</td><td class="mono">${esc(run.methodologyVersion)}</td></tr>
         <tr><td>${esc(t('ver.taxonomy'))}</td><td class="mono">${esc(run.taxonomy?.version)}</td></tr>
         <tr><td>${esc(t('report.models'))}</td><td class="mono">${esc([run.config.discoveryModel, run.config.analysisModel, run.config.validationModel, run.config.synthesisModel].join(', '))}</td></tr>
@@ -302,7 +302,7 @@ export function renderReport11(el, { org, run, evidence, sources, hypotheses, ca
       <h2>3. ${esc(t('report.s3'))}</h2>
       <p>${esc(t('run.started'))}: ${esc(fmtDate(run.createdAt))} · ${esc(t(`run.status.${run.status}`))}: ${esc(fmtDate(run.completedAt))} · ${esc(run.usage.credits.toFixed(2))} ${esc(t('run.credits'))}</p>
       ${coverageTable(run, capabilityMap)}
-      ${run.limitations.length ? `<p class="small" style="margin-top:.5rem"><strong>${esc(t('run.limitations'))}:</strong></p><ul class="small" style="padding-left:1rem">${run.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
+      ${run.limitations.length ? `<p class="small u-mt-05"><strong>${esc(t('run.limitations'))}:</strong></p><ul class="small u-pl-1">${run.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
       <h2>4. ${esc(t('report.queries'))}</h2>
       ${queryTable(run)}
       ${catSections}
@@ -313,18 +313,18 @@ export function renderReport11(el, { org, run, evidence, sources, hypotheses, ca
         <tr><td>${esc(t('hyp.title'))}</td><td>${hypotheses.length}</td></tr>
         <tr><td>${esc(t('profile.sources'))}</td><td>${refNo.size} / ${sources.length}</td></tr>
       </tbody></table>
-      ${run.summary?.text ? `<p style="margin-top:.6rem">${aiBadge()} ${esc(run.summary.text)}</p>` : ''}
+      ${run.summary?.text ? `<p class="u-mt-06">${aiBadge()} ${esc(run.summary.text)}</p>` : ''}
       <h2>${sec + 2}. ${esc(t('report.s12'))}</h2>
       ${capabilityMap.map((c) => `<p><strong>${esc(c.code)} ${esc(tl(c.label))}:</strong> ${c.gaps.map(esc).join(' · ') || esc(t('map.none'))}</p>`).join('')}
       <h2>${sec + 3}. ${esc(t('report.quarantine'))}</h2>
       <p class="small muted">${esc(t('adm.note'))}</p>
-      ${quarantined.length ? `<ul style="padding-left:1rem" class="small">${quarantined.map((e) => `<li>${esc(e.finding)} <span class="mono muted">${esc(e.id)}</span> — ${esc(e.admission.reasons.map((r) => tr('reason', r.code)).join(', '))}</li>`).join('')}</ul>` : `<p>${esc(t('map.none'))}</p>`}
+      ${quarantined.length ? `<ul class="small u-pl-1">${quarantined.map((e) => `<li>${esc(e.finding)} <span class="mono muted">${esc(e.id)}</span> — ${esc(e.admission.reasons.map((r) => tr('reason', r.code)).join(', '))}</li>`).join('')}</ul>` : `<p>${esc(t('map.none'))}</p>`}
       <h2>${sec + 4}. ${esc(t('map.opportunities'))} ${aiBadge()}</h2>
       <p class="small muted">${esc(t('map.opportunitiesNote'))}</p>
-      ${capabilityMap.filter((c) => c.opportunities.items.length).map((c) => `<p><strong>${esc(c.code)} ${esc(tl(c.label))}:</strong></p><ul style="padding-left:1rem">${c.opportunities.items.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>`).join('') || `<p>${esc(t('map.none'))}</p>`}
+      ${capabilityMap.filter((c) => c.opportunities.items.length).map((c) => `<p><strong>${esc(c.code)} ${esc(tl(c.label))}:</strong></p><ul class="u-pl-1">${c.opportunities.items.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>`).join('') || `<p>${esc(t('map.none'))}</p>`}
       <h2>${sec + 5}. ${esc(t('report.s15'))}</h2>
       <ol class="refs">${[...refNo.keys()].map((id) => { const s = srcById[id]; return s ? `<li>${esc(s.title)}. ${esc(s.publisher)}. ${link(s.url)} (${esc(tr('stype', s.sourceType))}; ${esc(tr('rel', s.relationship))}; ${esc(t('ev.retrieved'))} ${esc(fmtDate(s.retrievedAt, false))})</li>` : '<li>—</li>'; }).join('')}</ol>
-      <p class="small muted" style="margin-top:2rem;border-top:1px solid var(--line);padding-top:1rem">${esc(t('report.disclaimer'))} ${esc(t('report.disclaimer11'))}</p>
+      <p class="small muted u-mt-2 u-bt-line u-pt-1">${esc(t('report.disclaimer'))} ${esc(t('report.disclaimer11'))}</p>
     </article>`;
   el.querySelector('#print').addEventListener('click', () => window.print());
   el.querySelectorAll('[data-exp]').forEach((b) => b.addEventListener('click', async () => {

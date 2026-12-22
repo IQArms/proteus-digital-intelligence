@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { t, tl, fmtDate } from '../i18n.js';
-import { esc, icon, toast } from '../ui.js';
+import { esc, icon, toast, applyWidths } from '../ui.js';
 
 export default async function runView({ el, params, user, settings }) {
   const { orgId, runId } = params;
@@ -33,17 +33,17 @@ export default async function runView({ el, params, user, settings }) {
           ${run.status !== 'running' ? `<a class="btn" href="/org/${esc(orgId)}?run=${esc(run.id)}" data-link>${esc(t('run.open'))}</a>` : ''}
         </div>
       </div>
-      <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
-      <div class="grid grid-3" style="margin-top:1.4rem;align-items:start">
-        <div class="card" style="grid-column:span 2">
-          ${run.status === 'running' ? `<div class="notice info" style="margin-bottom:.8rem">${esc(t('run.keepOpen'))}</div>` : ''}
-          ${run.sealed ? `<div class="notice info" style="margin-bottom:.8rem">${esc(t(run.steps.some((s) => s.status === 'failed') ? 'run.sealedFailed' : 'run.sealedInfo'))}</div>` : ''}
+      <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i data-w="${pct}"></i></div>
+      <div class="grid grid-3 u-mt-14 u-items-start">
+        <div class="card u-span-2">
+          ${run.status === 'running' ? `<div class="notice info u-mb-08">${esc(t('run.keepOpen'))}</div>` : ''}
+          ${run.sealed ? `<div class="notice info u-mb-08">${esc(t(run.steps.some((s) => s.status === 'failed') ? 'run.sealedFailed' : 'run.sealedInfo'))}</div>` : ''}
           <ol class="steps">${run.steps.map((s) => `
             <li><span class="dot ${s.status}" aria-hidden="true"></span>
               <div><strong>${esc(stepLabel(s))}</strong>
-                ${s.error ? `<div class="small" style="color:var(--bad)">${esc(s.error)}</div>` : ''}
+                ${s.error ? `<div class="small u-text-bad">${esc(s.error)}</div>` : ''}
                 ${attemptsLine(s.searchAttempts)}
-                ${s.queries?.length ? `<details class="small"><summary class="muted">${esc(t('run.queries'))} (${s.queries.length})</summary><ul style="padding-left:1rem">${s.queries.map((q) => `<li>${esc(q)}</li>`).join('')}</ul></details>` : ''}
+                ${s.queries?.length ? `<details class="small"><summary class="muted">${esc(t('run.queries'))} (${s.queries.length})</summary><ul class="u-pl-1">${s.queries.map((q) => `<li>${esc(q)}</li>`).join('')}</ul></details>` : ''}
                 ${s.stats ? `<div class="small muted">+${s.stats.newEvidence ?? 0} ${esc(t('profile.findings').toLowerCase())} · +${s.stats.newSources ?? 0} ${esc(t('profile.sources').toLowerCase())}${s.stats.merged ? ` · −${s.stats.merged} dup.` : ''}${s.stats.newHypotheses ? ` · +${s.stats.newHypotheses} ${esc(t('hyp.short'))}` : ''}${s.stats.linksReturned != null ? ` · ${s.stats.linksReturned} ${esc(t('cov.links').toLowerCase())}, ${s.stats.retrieved ?? 0} ${esc(t('cov.retrieved').toLowerCase())}` : ''}${s.stats.excluded ? ` · ${s.stats.excluded} ${esc(t('cov.excludedShort'))}` : ''}${s.stats.quarantined != null ? ` · ${s.stats.admitted} ${esc(t('adm.evidence').toLowerCase())}, ${s.stats.quarantined} ${esc(t('adm.quarantined').toLowerCase())}` : ''}${s.stats.skipped ? ` · ${esc(t(`run.skip.${s.stats.skipped}`))}` : ''}</div>` : ''}
               </div>
               <div class="row">
@@ -54,13 +54,14 @@ export default async function runView({ el, params, user, settings }) {
         </div>
         <div class="stack">
           <div class="card"><h3>${esc(t('run.usage'))}</h3>
-            <p style="font:600 1.6rem var(--serif)">${run.usage.credits.toFixed(2)} <span class="small muted">${esc(t('run.credits'))}${run.config?.maxCreditsPerRun ? ` / ${esc(t('run.limit'))} ${run.config.maxCreditsPerRun}` : ''}</span></p>
+            <p class="u-font-figure">${run.usage.credits.toFixed(2)} <span class="small muted">${esc(t('run.credits'))}${run.config?.maxCreditsPerRun ? ` / ${esc(t('run.limit'))} ${run.config.maxCreditsPerRun}` : ''}</span></p>
             <p class="small muted">${(run.usage.promptTokens + run.usage.outputTokens).toLocaleString()} tokens. ${esc(run.usage.note)}</p></div>
           <div class="card"><h3>${esc(t('run.limitations'))}</h3>
-            ${run.limitations.length ? `<ul class="small" style="padding-left:1rem;margin-top:.5rem">${run.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : `<p class="small muted">${esc(t('run.noLimitations'))}</p>`}</div>
+            ${run.limitations.length ? `<ul class="small u-pl-1 u-mt-05">${run.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : `<p class="small muted">${esc(t('run.noLimitations'))}</p>`}</div>
           ${run.status === 'running' && canRun && !driving ? `<button class="btn" id="resume">${icon('play')}${esc(t('run.resume'))}</button>` : ''}
         </div>
       </div>`;
+    applyWidths(el);
     el.querySelectorAll('[data-retry]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;
       try { run = await api('runRetryStep', { orgId, runId, stepId: b.dataset.retry }); draw(); drive(); } catch (e) { toast(e.message, true); b.disabled = false; }

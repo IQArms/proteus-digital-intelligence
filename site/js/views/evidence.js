@@ -41,16 +41,16 @@ export function evidenceCard(ev, { settings, sourcesById, reviewable }) {
         ${kv('ev.origin', esc(t(`ev.origin.${ev.origin}`)))}
         ${kv('ev.interpretation', ev.aiInterpretation ? `${aiBadge()} ${esc(ev.aiInterpretation)}` : '—')}
         ${kv('ev.status', `${statusBadge(ev.verificationStatus)}${ev.reviewedBy ? ` ${esc(ev.reviewedBy.name)} · ${esc(fmtDate(ev.reviewedAt))}` : ''}`)}
-        ${kv('ev.otherSources', srcs.length ? `<ol style="padding-left:1rem">${srcs.map((s) => `<li>${link(s.url, s.title)} ${tierBadge(s.reliability)}</li>`).join('')}</ol>` : '—')}
+        ${kv('ev.otherSources', srcs.length ? `<ol class="u-pl-1">${srcs.map((s) => `<li>${link(s.url, s.title)} ${tierBadge(s.reliability)}</li>`).join('')}</ol>` : '—')}
         ${kv('ev.comments', ev.reviewerComments.length ? ev.reviewerComments.map((c) => `<div><strong>${esc(c.by)}</strong> <span class="muted small">${esc(fmtDate(c.at))}</span><br>${esc(c.text)}</div>`).join('') : '—')}
       </dl>
     </details>
     ${reviewable ? `
-    <div class="row no-print" style="margin-top:.7rem">
+    <div class="row no-print u-mt-07">
       <button class="btn ok sm" data-decide="verified" ${ev.verificationStatus === 'verified' ? 'disabled' : ''}>${icon('check')}${esc(t('review.verify'))}</button>
       <button class="btn bad sm" data-decide="rejected" ${ev.verificationStatus === 'rejected' ? 'disabled' : ''}>${icon('x')}${esc(t('review.reject'))}</button>
       ${ev.verificationStatus !== 'unverified' ? `<button class="btn ghost sm" data-decide="unverified">${esc(t('review.reset'))}</button>` : ''}
-      <input data-comment placeholder="${esc(t('review.comment'))}" aria-label="${esc(t('review.comment'))}" style="flex:1;min-width:180px;padding:.3rem .5rem">
+      <input class="u-flex-1 u-minw-180 u-p-compact" data-comment placeholder="${esc(t('review.comment'))}" aria-label="${esc(t('review.comment'))}">
       <button class="btn ghost sm" data-decide="">${esc(t('review.addComment'))}</button>
     </div>` : ''}
   </article>`;
@@ -67,7 +67,7 @@ export function evidenceList(el, data, ctx, { mode }) {
   const cats = [...new Set(data.evidence.map((e) => e.category))];
 
   el.innerHTML = `
-    ${mode === 'review' ? `<div class="notice info" style="margin-bottom:1rem">${esc(t('review.note'))}</div>${reviewable ? '' : `<div class="notice" style="margin-bottom:1rem">${esc(t('review.readonly'))}</div>`}` : ''}
+    ${mode === 'review' ? `<div class="notice info u-mb-1">${esc(t('review.note'))}</div>${reviewable ? '' : `<div class="notice u-mb-1">${esc(t('review.readonly'))}</div>`}` : ''}
     <div class="filters no-print">
       <input data-f="q" type="search" placeholder="${esc(t('ev.search'))}" aria-label="${esc(t('ev.search'))}">
       <select data-f="cat" aria-label="${esc(t('ev.category'))}">${opts('cat', cats, (v) => catLabel(settings, v), t('ev.category'))}</select>

@@ -10,26 +10,26 @@ export default async function settingsView({ el, user, settings, reloadSettings 
   const cats = settings.categories;
   el.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">${esc(t('nav.admin'))}</div><h1>${esc(t('settings.title'))}</h1></div></div>
-    ${admin ? '' : `<div class="notice" style="margin-bottom:1rem">${esc(t('settings.onlyAdmin'))}</div>`}
-    <div class="grid grid-2 fade-in" style="align-items:start">
+    ${admin ? '' : `<div class="notice u-mb-1">${esc(t('settings.onlyAdmin'))}</div>`}
+    <div class="grid grid-2 fade-in u-items-start">
       <div class="stack">
         ${admin ? `<div class="card"><h2>${esc(t('settings.users'))}</h2>
-          <form id="uf" class="grid grid-2" style="align-items:end">
+          <form id="uf" class="grid grid-2 u-items-end">
             <div class="field"><label for="un">${esc(t('settings.userName'))}</label><input id="un" name="name" required maxlength="120"></div>
             <div class="field"><label for="ur">${esc(t('settings.role'))}</label><select id="ur" name="role">${ROLES.map((r) => `<option value="${r}">${esc(t(`role.${r}`))}</option>`).join('')}</select></div>
-            <div class="field" style="grid-column:span 2"><label for="uo">${esc(t('settings.orgIds'))}</label><input id="uo" name="orgIds" placeholder="org_…"></div>
+            <div class="field u-span-2"><label for="uo">${esc(t('settings.orgIds'))}</label><input id="uo" name="orgIds" placeholder="org_…"></div>
             <div><button class="btn" type="submit">${icon('plus')}${esc(t('settings.addUser'))}</button></div>
           </form>
           <div id="tok"></div>
-          <div id="users" style="margin-top:1rem"></div></div>` : ''}
+          <div class="u-mt-1" id="users"></div></div>` : ''}
         <div class="card"><h2>${esc(t('settings.categories'))}</h2><p class="small muted">${esc(t('settings.categoriesNote'))}</p>
           <div id="cats">${cats.map((c, i) => `
-            <fieldset style="border:0;border-top:1px dashed var(--line);padding:.8rem 0" data-i="${i}">
+            <fieldset class="u-b-0 u-bt-dashed u-py-08" data-i="${i}">
               <legend class="sr-only">${esc(c.label.en)}</legend>
-              <div class="spread"><strong><span style="color:var(--signal)">${esc(c.code)}</span> ${esc(c.label.en)} / ${esc(c.label.hu)}</strong>
-                <label style="display:flex;gap:.4rem;align-items:center;margin:0"><input type="checkbox" data-k="enabled" ${c.enabled ? 'checked' : ''} ${admin ? '' : 'disabled'} style="width:auto"> ${esc(t('settings.enabled'))}</label></div>
-              <label class="small" style="margin-top:.4rem">${esc(t('settings.focus'))}</label>
-              <textarea data-k="focus" ${admin ? '' : 'disabled'} style="min-height:64px">${esc(c.focus)}</textarea>
+              <div class="spread"><strong><span class="u-text-signal">${esc(c.code)}</span> ${esc(c.label.en)} / ${esc(c.label.hu)}</strong>
+                <label class="u-flex u-gap-04 u-items-center u-m-0"><input class="u-w-auto" type="checkbox" data-k="enabled" ${c.enabled ? 'checked' : ''} ${admin ? '' : 'disabled'}> ${esc(t('settings.enabled'))}</label></div>
+              <label class="small u-mt-04">${esc(t('settings.focus'))}</label>
+              <textarea class="u-minh-64" data-k="focus" ${admin ? '' : 'disabled'}>${esc(c.focus)}</textarea>
             </fieldset>`).join('')}</div></div>
       </div>
       <div class="stack">
@@ -42,7 +42,7 @@ export default async function settingsView({ el, user, settings, reloadSettings 
             <div class="field"><label for="pp">${esc(t('settings.pagesPerCategory'))}</label><input id="pp" type="number" min="1" max="10" value="${settings.research.pagesPerCategory}" ${admin ? '' : 'disabled'}></div>
             <div class="field"><label for="mc">${esc(t('settings.maxCredits'))}</label><input id="mc" type="number" min="1" max="100" step="0.5" value="${settings.research.maxCreditsPerRun}" ${admin ? '' : 'disabled'}></div>
           </div>
-          <label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="sv" style="width:auto" ${settings.research.semanticValidation !== false ? 'checked' : ''} ${admin ? '' : 'disabled'}> ${esc(t('settings.semanticValidation'))}</label>
+          <label class="u-flex u-gap-04 u-items-center"><input class="u-w-auto" type="checkbox" id="sv" ${settings.research.semanticValidation !== false ? 'checked' : ''} ${admin ? '' : 'disabled'}> ${esc(t('settings.semanticValidation'))}</label>
           <div class="grid grid-2">
             <div class="field"><label for="mp">${esc(t('settings.maxPages'))}</label><input id="mp" type="number" min="1" max="10" value="${settings.research.maxSitePages}" ${admin ? '' : 'disabled'}></div>
             <div class="field"><label for="oy">${esc(t('settings.outdated'))}</label><input id="oy" type="number" min="1" max="10" value="${settings.research.outdatedAfterYears}" ${admin ? '' : 'disabled'}></div>
@@ -50,13 +50,13 @@ export default async function settingsView({ el, user, settings, reloadSettings 
           ${admin ? `<button class="btn" id="save">${esc(t('settings.save'))}</button>` : ''}
         </div>
         <div class="card"><div class="spread"><h2>${esc(t('settings.internal'))}</h2>${badge('b-tier', 'OFF')}</div><p class="small">${esc(t('settings.internalText'))}</p>
-          <p class="small muted" style="margin-top:.4rem">${settings.internalAssessment.connectors.map(esc).join(' · ')}</p></div>
+          <p class="small muted u-mt-04">${settings.internalAssessment.connectors.map(esc).join(' · ')}</p></div>
         <div class="card"><h2>${esc(t('settings.integration'))}</h2><p class="small">${esc(t('settings.integrationText'))}</p>
-          <textarea id="fm" class="mono" style="min-height:120px;margin-top:.5rem" ${admin ? '' : 'disabled'}>${esc(JSON.stringify(settings.integration.fieldMapping, null, 2))}</textarea></div>
+          <textarea id="fm" class="mono u-minh-120 u-mt-05" ${admin ? '' : 'disabled'}>${esc(JSON.stringify(settings.integration.fieldMapping, null, 2))}</textarea></div>
         <div class="card"><div class="spread"><h2>${esc(t('settings.scoring'))}</h2>${badge('b-tier', 'OFF')}</div><p class="small">${esc(t('settings.scoringText'))}</p></div>
       </div>
     </div>
-    ${admin ? `<h2 style="margin-top:2rem">${esc(t('settings.systemAudit'))}</h2><div id="audit"></div>` : ''}`;
+    ${admin ? `<h2 class="u-mt-2">${esc(t('settings.systemAudit'))}</h2><div id="audit"></div>` : ''}`;
 
   if (!admin) return;
 
@@ -77,7 +77,7 @@ export default async function settingsView({ el, user, settings, reloadSettings 
     const fd = Object.fromEntries(new FormData(e.target));
     try {
       const r = await api('userCreate', { name: fd.name, role: fd.role, orgIds: fd.orgIds.split(',').map((s) => s.trim()).filter(Boolean) });
-      el.querySelector('#tok').innerHTML = `<div class="notice ok" style="margin-top:.6rem"><p class="small">${esc(t('settings.tokenOnce'))}</p><code style="display:block;margin-top:.4rem;word-break:break-all;user-select:all">${esc(r.token)}</code></div>`;
+      el.querySelector('#tok').innerHTML = `<div class="notice ok u-mt-06"><p class="small">${esc(t('settings.tokenOnce'))}</p><code class="u-block u-mt-04 u-break-all u-select-all">${esc(r.token)}</code></div>`;
       e.target.reset();
       drawUsers();
     } catch (err) { toast(err.message, true); }

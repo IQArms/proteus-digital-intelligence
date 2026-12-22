@@ -180,6 +180,9 @@ blockquote { border-left: 2px solid var(--line); padding-left: .7rem; color: var
 .st-not_publicly_observable { background: var(--paper-2); color: var(--ink-2); }
 .bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--paper-2); margin: .5rem 0; }
 .bar i { display: block; }
+.bar i.seg-ok { background: var(--ok); }
+.bar i.seg-ink { background: var(--ink-2); }
+.bar i.seg-bad { background: var(--bad); }
 
 /* Progress */
 .steps { list-style: none; }
@@ -216,6 +219,64 @@ blockquote { border-left: 2px solid var(--line); padding-left: .7rem; color: var
 .fade-in > *:nth-child(2) { animation-delay: .04s; }
 .fade-in > *:nth-child(3) { animation-delay: .08s; }
 .fade-in > *:nth-child(4) { animation-delay: .12s; }
+
+/* ---------- Utilities ----------
+   Replace former inline style="" attributes, which the Content-Security-Policy (style-src 'self') blocks.
+   !important keeps the precedence an inline style had over component rules (incl. the mobile media query). */
+.u-b-0 { border: 0 !important; }
+.u-py-08 { padding: .8rem 0 !important; }
+.u-py-045 { padding: .45rem 0 !important; }
+.u-p-compact { padding: .3rem .5rem !important; }
+.u-m-0 { margin: 0 !important; }
+.u-font-figure { font: 600 1.6rem var(--serif) !important; }
+.u-ff-inherit { font-family: inherit !important; }
+.u-flex { display: flex !important; }
+.u-block { display: block !important; }
+.u-flex-1 { flex: 1 !important; }
+.u-gap-04 { gap: .4rem !important; }
+.u-items-start { align-items: start !important; }
+.u-items-end { align-items: end !important; }
+.u-items-center { align-items: center !important; }
+.u-span-2 { grid-column: span 2 !important; }
+.u-mt-03 { margin-top: .3rem !important; }
+.u-mt-04 { margin-top: .4rem !important; }
+.u-mt-05 { margin-top: .5rem !important; }
+.u-mt-06 { margin-top: .6rem !important; }
+.u-mt-07 { margin-top: .7rem !important; }
+.u-mt-08 { margin-top: .8rem !important; }
+.u-mt-1 { margin-top: 1rem !important; }
+.u-mt-14 { margin-top: 1.4rem !important; }
+.u-mt-2 { margin-top: 2rem !important; }
+.u-mb-06 { margin-bottom: .6rem !important; }
+.u-mb-08 { margin-bottom: .8rem !important; }
+.u-mb-1 { margin-bottom: 1rem !important; }
+.u-mb-12 { margin-bottom: 1.2rem !important; }
+.u-mb-14 { margin-bottom: 1.4rem !important; }
+.u-mb-2 { margin-bottom: 2rem !important; }
+.u-pl-1 { padding-left: 1rem !important; }
+.u-pt-1 { padding-top: 1rem !important; }
+.u-bt-line { border-top: 1px solid var(--line) !important; }
+.u-bt-dashed { border-top: 1px dashed var(--line) !important; }
+.u-bb-dashed { border-bottom: 1px dashed var(--line) !important; }
+.u-w-auto { width: auto !important; }
+.u-w-240 { width: 240px !important; }
+.u-minw-140 { min-width: 140px !important; }
+.u-minw-180 { min-width: 180px !important; }
+.u-minw-200 { min-width: 200px !important; }
+.u-maxw-120 { max-width: 120px !important; }
+.u-maxw-360 { max-width: 360px !important; }
+.u-maxw-420 { max-width: 420px !important; }
+.u-maxw-46ch { max-width: 46ch !important; }
+.u-minh-64 { min-height: 64px !important; }
+.u-minh-120 { min-height: 120px !important; }
+.u-break-all { word-break: break-all !important; }
+.u-break-word { word-break: break-word !important; }
+.u-select-all { user-select: all !important; }
+.u-text-white { color: #fff !important; }
+.u-text-side { color: #dfe5ef !important; }
+.u-text-lead { color: #c9d2e0 !important; }
+.u-text-signal { color: var(--signal) !important; }
+.u-text-bad { color: var(--bad) !important; }
 
 @media (max-width: 960px) {
   .shell { grid-template-columns: 1fr; }

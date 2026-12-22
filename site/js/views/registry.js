@@ -9,7 +9,7 @@ export default async function registryView({ el, user, navigate }) {
     <div class="page-head">
       <div><div class="eyebrow">${esc(t('nav.workspace'))}</div><h1>${esc(t('registry.title'))}</h1></div>
       <div class="row">
-        <input id="q" type="search" placeholder="${esc(t('registry.search'))}" aria-label="${esc(t('registry.search'))}" style="width:240px">
+        <input class="u-w-240" id="q" type="search" placeholder="${esc(t('registry.search'))}" aria-label="${esc(t('registry.search'))}">
         ${canCreate ? `<a class="btn" href="/new" data-link>${icon('plus')}${esc(t('nav.new'))}</a>` : ''}
       </div>
     </div>

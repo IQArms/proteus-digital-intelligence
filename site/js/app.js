@@ -29,8 +29,8 @@ function loginScreen() {
     <div class="login">
       <section class="login-art">
         <div class="brand"><b>PROTEUS <span>2035</span></b><small>${esc(t('app.pillar'))}</small></div>
-        <div><h1>${t('login.title')}</h1><p style="max-width:46ch;margin-top:1rem;color:#c9d2e0">${esc(t('login.lead'))}</p></div>
-        <div class="lang" style="max-width:120px">${langButtons()}</div>
+        <div><h1>${t('login.title')}</h1><p class="u-maxw-46ch u-mt-1 u-text-lead">${esc(t('login.lead'))}</p></div>
+        <div class="lang u-maxw-120">${langButtons()}</div>
       </section>
       <section class="login-form">
         <form id="login" class="card" novalidate>
@@ -41,7 +41,7 @@ function loginScreen() {
             <div class="hint">${esc(t('login.tokenHint'))}</div>
           </div>
           <button class="btn" type="submit">${esc(t('login.submit'))}</button>
-          <p id="lerr" class="small" style="color:var(--bad);margin-top:.8rem" role="alert"></p>
+          <p id="lerr" class="small u-text-bad u-mt-08" role="alert"></p>
         </form>
       </section>
     </div>`;
@@ -76,9 +76,9 @@ function shell() {
           ${navLink('/settings', 'nav.settings', 'settings', path === '/settings')}
         </nav>
         <div class="side-foot">
-          <div><strong style="color:#fff">${esc(state.user.name)}</strong><br>${esc(t(`role.${state.user.role}`))}</div>
+          <div><strong class="u-text-white">${esc(state.user.name)}</strong><br>${esc(t(`role.${state.user.role}`))}</div>
           <div class="lang">${langButtons()}</div>
-          <a href="#" id="signout" style="color:#dfe5ef;display:flex;gap:.4rem;align-items:center">${icon('logout')}${esc(t('nav.signout'))}</a>
+          <a class="u-text-side u-flex u-gap-04 u-items-center" href="#" id="signout">${icon('logout')}${esc(t('nav.signout'))}</a>
         </div>
       </aside>
       <main class="main" id="main" tabindex="-1">

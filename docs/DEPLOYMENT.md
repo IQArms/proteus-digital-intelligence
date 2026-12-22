@@ -19,6 +19,7 @@ up to ~150 s, more than the CDN origin timeout.
 | `ADMIN_ACCESS_KEY` | `functions/api/.env` (secret, never committed) | Bootstrap Platform Administrator token |
 | `STORAGE_BUCKET` | injected by OpenKBS | S3 bucket for JSON documents |
 | `OPENKBS_API_KEY` | injected by OpenKBS | Auth for the AI proxy |
+| `CORS_ORIGINS` | `functions/api/.env` (comma-separated) | Browser origins allowed to call the API; required for browser access |
 | `AWS_REGION` | Lambda runtime | S3 client region |
 
 Function settings: Node.js 24, 512 MB, timeout 240 s (a discovery step may make 2 search attempts of up to 75 s each and then retrieves several pages; `STEP_LOCK_MS` in engine.mjs must stay above it). Deploy: `openkbs fn deploy api -t 240 -m 512`.
@@ -29,7 +30,10 @@ Function settings: Node.js 24, 512 MB, timeout 240 s (a discovery step may make 
   runtime; add it to `package.json` when self-hosting). No other packages.
 * Frontend: none. Fonts from Google Fonts (IBM Plex, open licence), which can be self-hosted.
 * External services: Google Gemini API with Google Search grounding (through the OpenKBS AI proxy).
-* Tests (46, incl. `test/v12.test.mjs`): `cd functions/api && npm test` (Node test runner, in-memory store `STORE_BACKEND=memory`, synthetic data, no network).
+* Tests (78, incl. security and research-lifecycle concurrency coverage): `cd functions/api && npm test` (Node test runner, in-memory store `STORE_BACKEND=memory`, synthetic data, no network).
+
+`CORS_ORIGINS` must contain the exact site origin(s), comma-separated (for example,
+`https://example.openkbs.app,https://app.example.com`). Do not use `*` in production.
 
 ## OpenKBS-specific functionality
 
