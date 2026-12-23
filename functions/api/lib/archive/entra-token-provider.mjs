@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createWindowsCertificateSigner } from './windows-certificate-signer.mjs';
 
 const DEFAULT_SCOPE = 'https://graph.microsoft.com/.default';
@@ -18,6 +18,12 @@ export class EntraTokenError extends Error {
 const required = (value, name) => {
   if (typeof value !== 'string' || value.trim() === '') throw new EntraTokenError(`${name} is required.`, { code: 'configuration' });
   return value.trim();
+};
+
+const certificateThumbprint = (value) => {
+  const thumbprint = required(value, 'ENTRA_CERTIFICATE_THUMBPRINT').replace(/\s+/g, '').toUpperCase();
+  if (!/^[0-9A-F]{40}$/.test(thumbprint)) throw new EntraTokenError('ENTRA_CERTIFICATE_THUMBPRINT must be a SHA-1 thumbprint.', { code: 'configuration' });
+  return thumbprint;
 };
 
 const retryAfter = (headers) => {
@@ -45,8 +51,9 @@ export function createEntraTokenProvider({
   const tenant = required(tenantId, 'ENTRA_TENANT_ID');
   const client = required(clientId, 'ENTRA_CLIENT_ID');
   const useCertificate = typeof certificateThumbprint === 'string' && certificateThumbprint.trim() !== '';
+  const normalizedThumbprint = useCertificate ? certificateThumbprintValue(certificateThumbprint) : undefined;
   const secret = useCertificate ? undefined : required(clientSecret, 'ENTRA_CLIENT_SECRET');
-  const signer = useCertificate ? (certificateSigner || createWindowsCertificateSigner({ thumbprint: certificateThumbprint })) : undefined;
+  const signer = useCertificate ? (certificateSigner || createWindowsCertificateSigner({ thumbprint: normalizedThumbprint })) : undefined;
   if (typeof fetchImpl !== 'function') throw new EntraTokenError('fetchImpl is required.', { code: 'configuration' });
   const attempts = Math.max(1, Math.min(3, Number(maxAttempts) || DEFAULT_MAX_ATTEMPTS));
   const endpoint = `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/token`;
@@ -59,7 +66,7 @@ export function createEntraTokenProvider({
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
         const body = useCertificate
-          ? new URLSearchParams({ client_id: client, scope, grant_type: 'client_credentials', client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', client_assertion: await createClientAssertion({ client, endpoint, signer, clock }) })
+          ? new URLSearchParams({ client_id: client, scope, grant_type: 'client_credentials', client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', client_assertion: await createClientAssertion({ client, endpoint, signer, clock, thumbprint: normalizedThumbprint }) })
           : new URLSearchParams({ client_id: client, client_secret: secret, scope, grant_type: 'client_credentials' });
         const response = await fetchImpl(endpoint, {
           method: 'POST',
@@ -99,9 +106,12 @@ export function createEntraTokenProvider({
 
 const base64url = (value) => Buffer.from(value).toString('base64url');
 
-async function createClientAssertion({ client, endpoint, signer, clock }) {
+const certificateThumbprintValue = (value) => certificateThumbprint(value);
+
+async function createClientAssertion({ client, endpoint, signer, clock, thumbprint }) {
   const now = Math.floor(clock() / 1000);
-  const header = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const x5t = Buffer.from(thumbprint, 'hex').toString('base64url');
+  const header = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT', x5t }));
   const payload = base64url(JSON.stringify({ iss: client, sub: client, aud: endpoint, jti: randomUUID(), iat: now, nbf: now, exp: now + 300 }));
   const input = `${header}.${payload}`;
   const signature = await signer(Buffer.from(input, 'utf8'));

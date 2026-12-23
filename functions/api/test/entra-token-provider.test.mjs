@@ -19,8 +19,9 @@ test('acquires a token with the client credentials body and Graph scope', async 
 
 test('builds a short-lived RS256 client assertion with an injected certificate-store signer', async () => {
   let request;
-  const signer = async (data) => { assert.match(data.toString(), /^eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9\./); return Buffer.from('synthetic-signature'); };
-  const provider = createEntraTokenProvider({ tenantId: 'tenant', clientId: 'client', certificateThumbprint: 'ABC123', certificateSigner: signer, fetchImpl: async (url, init) => { request = { url, init }; return new Response(JSON.stringify({ access_token: 'cert-token', expires_in: 3600 }), { status: 200 }); }, clock: () => 1_700_000_000_000 });
+  const thumbprint = '00112233445566778899AABBCCDDEEFF00112233';
+  const signer = async (data) => { const parts = data.toString().split('.'); const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString()); assert.equal(header.alg, 'RS256'); assert.equal(header.x5t, Buffer.from(thumbprint, 'hex').toString('base64url')); return Buffer.from('synthetic-signature'); };
+  const provider = createEntraTokenProvider({ tenantId: 'tenant', clientId: 'client', certificateThumbprint: thumbprint, certificateSigner: signer, fetchImpl: async (url, init) => { request = { url, init }; return new Response(JSON.stringify({ access_token: 'cert-token', expires_in: 3600 }), { status: 200 }); }, clock: () => 1_700_000_000_000 });
   assert.equal(await provider(), 'cert-token');
   const params = new URLSearchParams(request.init.body);
   const parts = params.get('client_assertion').split('.');
@@ -28,6 +29,11 @@ test('builds a short-lived RS256 client assertion with an injected certificate-s
   assert.equal(params.get('client_secret'), null);
   assert.equal(params.get('client_assertion_type'), 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer');
   assert.equal(payload.iss, 'client'); assert.equal(payload.sub, 'client'); assert.equal(payload.aud, request.url); assert.equal(payload.exp - payload.iat, 300);
+});
+
+test('rejects missing and malformed certificate thumbprints without falling back to a secret', () => {
+  assert.throws(() => createEntraTokenProvider({ tenantId: 't', clientId: 'c', certificateThumbprint: 'not-a-thumbprint', clientSecret: 'secret' }), /SHA-1 thumbprint/);
+  assert.throws(() => createEntraTokenProvider({ tenantId: 't', clientId: 'c', certificateThumbprint: '' }), /ENTRA_CLIENT_SECRET/);
 });
 
 test('caches a token and refreshes it before expiry', async () => {
