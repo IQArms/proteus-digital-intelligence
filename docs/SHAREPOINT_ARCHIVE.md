@@ -25,6 +25,12 @@ sealing time, methodology version, file inventory and SHA-256 checksums.
 `passages` are intentionally excluded because they are internal page-text
 processing copies and are not part of the public research export.
 
+The inventory contains exactly the six data files listed above, excluding
+`manifest.json`. Object keys and file order are serialized recursively in
+deterministic UTF-8 JSON. Each inventory entry contains the exact byte length
+and SHA-256 checksum of the uploaded content. An empty, incomplete or malformed
+inventory is rejected before upload and is never treated as an idempotent match.
+
 ## Safety protocol
 
 Only sealed `completed` or `completed_with_limitations` runs are accepted.
@@ -34,6 +40,11 @@ Supporting files are uploaded and read back first. The manifest is uploaded
 last. SharePoint and the research store do not provide a distributed
 transaction; partial uploads remain recoverable and must be reconciled. A
 conflicting existing object is reported and is never silently overwritten.
+Read-back validates every data-file checksum and byte length. An existing
+manifest returns `already_archived` only when its identity and complete
+inventory match; valid differences return `conflict`. A malformed existing
+manifest also returns a controlled conflict and is never repaired or
+overwritten automatically.
 
 ## Graph configuration
 
@@ -80,9 +91,13 @@ permission selection and admin consent require tenant/account verification.
 ## Status
 
 The provider and configuration have deterministic mocked tests only. No live
-Graph validation was performed, no production SharePoint data was accessed,
-and the archive remains disabled by default. Real Graph behavior, permission
-enforcement, drive/site identity verification, throttling, conditional conflict
-semantics and SharePoint availability require a separate non-production Gate 2
-validation. This implementation is not production-ready until that validation
-and secret-management review are complete.
+Graph validation and one controlled synthetic archive test were performed
+against the dedicated test library. The Phase 8B/5 live test uploaded one
+synthetic archive and verified its six data files, but its manifest inventory
+was malformed because of the earlier serialization defect; the repeated
+operation returned `conflict` instead of `already_archived`. That existing test
+archive has not been repaired, deleted or overwritten and requires separate
+future reconciliation. A new controlled live test requires explicit user
+approval. The archive remains disabled by default, and this implementation is
+not production-ready until the corrected behavior is live-validated and the
+legacy test archive is handled separately.

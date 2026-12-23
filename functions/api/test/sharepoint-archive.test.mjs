@@ -46,6 +46,30 @@ test('returns already_archived for an existing matching manifest', async () => {
   assert.equal(uploads, 0);
 });
 
+test('serializes the complete deterministic manifest inventory', () => {
+  const a = createArchivePackage({ ...records(), now: new Date('2026-02-01T00:00:00.000Z') });
+  const b = createArchivePackage({ ...records(), now: new Date('2026-02-01T00:00:00.000Z') });
+  assert.deepEqual(JSON.parse(a.files['manifest.json']).files, JSON.parse(b.files['manifest.json']).files);
+  assert.equal(Object.keys(JSON.parse(a.files['manifest.json']).files).length, 6);
+  assert.deepEqual(Object.keys(JSON.parse(a.files['manifest.json']).files), ['audit.json', 'evidence.json', 'hypotheses.json', 'research-run.json', 'reviews.json', 'sources.json']);
+});
+
+test('rejects malformed, missing and checksum-invalid manifests before upload', async () => {
+  const pkg = createArchivePackage({ ...records() });
+  const graph = { uploadFile: async () => { throw new Error('must not upload'); }, readArchive: async () => null };
+  for (const manifest of [{ ...pkg.manifest, files: {} }, { ...pkg.manifest, files: { ...pkg.manifest.files, 'evidence.json': undefined } }, { ...pkg.manifest, files: { ...pkg.manifest.files, 'evidence.json': { ...pkg.manifest.files['evidence.json'], sha256: '0'.repeat(64) } } }]) {
+    const result = await archivePackage({ ...pkg, manifest }, graph);
+    assert.equal(result.status, 'failed');
+  }
+});
+
+test('does not treat a malformed existing archive as idempotent or overwrite it', async () => {
+  const pkg = createArchivePackage({ ...records() }); let uploads = 0;
+  const graph = { uploadFile: async () => { uploads++; }, readArchive: async () => JSON.stringify({ ...pkg.manifest, status: 'archived', files: {} }) };
+  const result = await archivePackage(pkg, graph);
+  assert.equal(result.status, 'conflict'); assert.equal(uploads, 0); assert.match(result.error, /malformed|incomplete/i);
+});
+
 test('retries 429 with Retry-After and renews the token', async () => {
   let calls = 0; let tokens = 0;
   const fetchImpl = async () => { calls++; if (calls === 1) return new Response('', { status: 429, headers: { 'retry-after': '0' } }); return new Response(JSON.stringify({ id: 'x' }), { status: 200 }); };

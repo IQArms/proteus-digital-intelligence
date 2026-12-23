@@ -3,9 +3,29 @@ import { createHash } from 'node:crypto';
 export const ARCHIVE_SCHEMA_VERSION = 'proteus-pillar2/sharepoint-archive/1';
 export const ARCHIVE_STATES = ['pending', 'uploading', 'verifying', 'archived', 'failed', 'conflict'];
 
-const json = (value) => JSON.stringify(value, Object.keys(value || {}).sort());
+const json = (value) => JSON.stringify(sortJson(value));
+const sortJson = (value) => {
+  if (Array.isArray(value)) return value.map(sortJson);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortJson(value[key])]));
+  return value;
+};
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const safeName = (value) => String(value).replace(/[^a-zA-Z0-9._-]/g, '_');
+const EXPECTED_FILES = ['audit.json', 'evidence.json', 'hypotheses.json', 'research-run.json', 'reviews.json', 'sources.json'];
+
+const validateManifest = (manifest, files, { allowPending = false } = {}) => {
+  if (!manifest || typeof manifest !== 'object' || typeof manifest.archiveIdentity !== 'string' || typeof manifest.organizationId !== 'string' || typeof manifest.researchRunId !== 'string' || !manifest.files || typeof manifest.files !== 'object' || Array.isArray(manifest.files)) throw new Error('Archive manifest is malformed.');
+  const names = Object.keys(manifest.files).sort();
+  if (names.length !== EXPECTED_FILES.length || names.some((name, index) => name !== EXPECTED_FILES[index])) throw new Error('Archive manifest file inventory is incomplete.');
+  for (const name of names) {
+    const item = manifest.files[name];
+    if (!item || !/^[0-9a-f]{64}$/.test(item.sha256) || !Number.isInteger(item.bytes) || item.bytes < 0) throw new Error(`Archive manifest checksum is invalid for ${name}.`);
+    if (files && typeof files[name] !== 'string') throw new Error(`Archive manifest file is missing: ${name}.`);
+    if (files && (sha256(files[name]) !== item.sha256 || Buffer.byteLength(files[name]) !== item.bytes)) throw new Error(`Archive manifest checksum mismatch for ${name}.`);
+  }
+  if (!allowPending && manifest.status !== 'archived') throw new Error('Archive manifest is not archived.');
+  return true;
+};
 
 export function archiveIdentity({ organizationId, researchRunId, archiveSchemaVersion = ARCHIVE_SCHEMA_VERSION }) {
   return `${organizationId}/${researchRunId}/${archiveSchemaVersion}`;
@@ -50,6 +70,7 @@ export function createArchivePackage({ org, run, evidence, sources, hypotheses =
     files: Object.fromEntries(Object.entries(inventory).map(([name, item]) => [name, { sha256: item.sha256, bytes: item.bytes }])),
   };
   const manifestContent = json(manifest);
+  validateManifest(manifest, Object.fromEntries(Object.entries(inventory).map(([name, item]) => [name, item.content])), { allowPending: true });
   return {
     identity: manifest.archiveIdentity,
     path: archivePath({ organizationId: org.id, researchRunId: run.id }),
@@ -94,17 +115,21 @@ export function createGraphArchiveClient({ fetchImpl = globalThis.fetch, tokenPr
 
 export async function archivePackage(pkg, graph, { verify = true } = {}) {
   const prefix = `${pkg.path}`;
+  try { validateManifest(pkg.manifest, Object.fromEntries(Object.entries(pkg.files).filter(([name]) => name !== 'manifest.json')), { allowPending: true }); } catch (error) {
+    return { status: 'failed', identity: pkg.identity, error: error.message };
+  }
   const existingManifest = await graph.readArchive(`${prefix}/manifest.json`);
   if (existingManifest) {
     try {
       const existing = JSON.parse(existingManifest);
+      validateManifest(existing);
       const expected = { ...pkg.manifest, status: 'archived' };
-      if (existing.archiveIdentity === expected.archiveIdentity && JSON.stringify(existing.files) === JSON.stringify(expected.files)) {
+      if (existing.archiveIdentity === expected.archiveIdentity && json(existing.files) === json(expected.files)) {
         return { status: 'already_archived', identity: pkg.identity, manifest: existing };
       }
-      return { status: 'conflict', identity: pkg.identity };
-    } catch {
-      return { status: 'conflict', identity: pkg.identity };
+      return { status: 'conflict', identity: pkg.identity, error: 'Existing archive differs.' };
+    } catch (error) {
+      return { status: 'conflict', identity: pkg.identity, error: `Existing archive is malformed: ${error.message}` };
     }
   }
   for (const [name, content] of Object.entries(pkg.files)) {
@@ -116,11 +141,11 @@ export async function archivePackage(pkg, graph, { verify = true } = {}) {
     for (const [name, content] of Object.entries(pkg.files)) {
       if (name === 'manifest.json') continue;
       const readBack = await graph.readArchive(`${prefix}/${name}`);
-      if (readBack !== content) return { status: 'failed', identity: pkg.identity, error: `Integrity verification failed for ${name}` };
+      if (readBack !== content || sha256(readBack) !== pkg.manifest.files[name].sha256 || Buffer.byteLength(readBack) !== pkg.manifest.files[name].bytes) return { status: 'failed', identity: pkg.identity, error: `Integrity verification failed for ${name}` };
     }
   }
   const manifest = { ...pkg.manifest, status: 'archived' };
-  const manifestContent = JSON.stringify(manifest, Object.keys(manifest).sort());
+  const manifestContent = json(manifest);
   const result = await graph.uploadFile(`${prefix}/manifest.json`, manifestContent);
   if (result.conflict) return { status: 'conflict', identity: pkg.identity };
   return { status: 'archived', identity: pkg.identity, manifest };
