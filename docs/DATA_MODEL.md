@@ -13,6 +13,10 @@ ETag-protected; uncertain provider outcomes remain `unknown` and are not silentl
 Worker leases are stored on job records. Worker updates require the current lease ID, owner, unexpired
 lease and ETag. Expired `running` jobs may be conditionally reclaimed; stale workers cannot update them.
 
+Quota-paused jobs use status `waiting_for_quota` with `waitingProvider`, `waitingReason`, `nextAttemptAt`,
+`lastProviderError` and `pauseCount`. Restart recovery resumes only jobs whose `nextAttemptAt` is eligible;
+completed research objects and unknown quota reservations remain unchanged.
+
 Jobs are stored as `data/jobs/{jobId}.json` and contain lifecycle state, research run reference,
 idempotency key, progress, retry count, and a time-limited lease. Jobs do not replace or alter research
 run, evidence, source, snapshot, or audit schemas.

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getJson, getJsonWithEtag, writeJson, listJson, keys, newId, ConcurrentModificationError } from './store.mjs';
 
 export const JOB_STATUSES = ['queued', 'running', 'retrying', 'completed', 'failed', 'cancel_requested', 'cancelled'];
+JOB_STATUSES.push('waiting_for_quota');
 const MAX_RETRIES = 3;
 export class LeaseConflictError extends Error { constructor(message = 'Worker lease conflict') { super(message); this.name = 'LeaseConflictError'; this.code = 'LEASE_CONFLICT'; } }
 export async function findJobByIdempotency(organizationId, idempotencyKey) { return (await listJson(keys.jobsPrefix(), 500)).find((j) => j.idempotencyKey === idempotencyKey && j.organizationId === organizationId) || null; }
@@ -28,6 +29,8 @@ export async function updateJobOwned(jobId, lease, change, now = new Date()) {
   return (await writeJson(keys.job(jobId), next, { etag: current.etag })).value;
 }
 export async function renewLease(jobId, lease, leaseMs = 300000, now = new Date()) { return updateJobOwned(jobId, lease, { leaseExpiresAt: new Date(now.getTime() + leaseMs).toISOString() }, now); }
+export async function pauseForQuota(jobId, lease, info, now = new Date()) { const current = await getJsonWithEtag(keys.job(jobId)); const j = current.value; if (!j || j.status !== 'running' || j.leaseId !== lease.leaseId || j.leaseOwner !== lease.leaseOwner || Date.parse(j.leaseExpiresAt) <= now.getTime()) throw new LeaseConflictError(); const next = { ...j, status: 'waiting_for_quota', waitingProvider: info.provider, waitingReason: info.category, nextAttemptAt: info.nextAttemptAt || null, quotaPeriod: info.quotaPeriod || null, lastProviderError: info.error, pauseCount: (j.pauseCount || 0) + 1, leaseId: null, leaseOwner: null, leaseExpiresAt: null, updatedAt: now.toISOString() }; return (await writeJson(keys.job(jobId), next, { etag: current.etag })).value; }
+export async function resumeWaiting(jobId, now = new Date()) { const current = await getJsonWithEtag(keys.job(jobId)); const j = current.value; if (!j || j.status !== 'waiting_for_quota' || (j.nextAttemptAt && Date.parse(j.nextAttemptAt) > now.getTime())) return null; return (await writeJson(keys.job(jobId), { ...j, status: 'queued', updatedAt: now.toISOString() }, { etag: current.etag })).value; }
 export async function claimJob(jobId, owner, leaseMs = 300000) {
   const current = await getJsonWithEtag(keys.job(jobId));
   const j = current.value;
