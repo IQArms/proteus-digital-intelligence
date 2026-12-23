@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { handler } from './index.mjs';
 import { storageConfig } from './lib/store.mjs';
+import { createLocalSecurity } from './lib/local-security.mjs';
 
 const MAX_BODY_BYTES = 1_048_576;
 
@@ -21,7 +22,7 @@ const write = (res, result) => {
   res.end(result.body || '');
 };
 
-export function createServer({ requestHandler = handler, env = process.env } = {}) {
+export function createServer({ requestHandler = handler, env = process.env, security = createLocalSecurity({ env }) } = {}) {
   return http.createServer((req, res) => {
     if (req.method === 'GET' && req.url === '/health') {
       return write(res, { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ok: true }) });
@@ -32,6 +33,8 @@ export function createServer({ requestHandler = handler, env = process.env } = {
     }
     if (req.method === 'OPTIONS') return requestHandler({ requestContext: { http: { method: 'OPTIONS' } }, headers: req.headers }).then((result) => write(res, result));
     if (req.method !== 'POST') return write(res, { statusCode: 405, headers: { 'Content-Type': 'application/json', Allow: 'POST, OPTIONS' }, body: JSON.stringify({ error: 'Method not allowed' }) });
+    const origin = req.headers.origin || '';
+    if (origin && !(origin === 'http://127.0.0.1' || origin === 'http://localhost' || origin.startsWith('http://127.0.0.1:') || origin.startsWith('http://localhost:'))) return write(res, { statusCode: 403, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Untrusted origin' }) });
     const chunks = [];
     let size = 0;
     req.on('data', (chunk) => {
@@ -43,6 +46,10 @@ export function createServer({ requestHandler = handler, env = process.env } = {
       if (size > MAX_BODY_BYTES) return write(res, { statusCode: 413, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Request body too large' }) });
       const body = Buffer.concat(chunks).toString('utf8');
       try {
+        let parsed = {}; try { parsed = JSON.parse(body); } catch { /* handler reports malformed JSON */ }
+        const auth = security.check({ headers: req.headers, action: parsed.action, client: req.socket.remoteAddress || 'local' });
+        if (!auth.ok) return write(res, { statusCode: auth.status, headers: { 'Content-Type': 'application/json', ...(auth.retryAfter ? { 'Retry-After': String(auth.retryAfter) } : {}) }, body: JSON.stringify({ error: auth.error }) });
+        if (req.headers['content-type'] && !req.headers['content-type'].toLowerCase().startsWith('application/json')) return write(res, { statusCode: 415, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'JSON content type required' }) });
         write(res, await requestHandler({ requestContext: { http: { method: 'POST' } }, headers: req.headers, body }));
       } catch { write(res, { statusCode: 500, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Internal server error' }) }); }
     });

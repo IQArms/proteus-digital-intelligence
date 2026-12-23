@@ -69,3 +69,23 @@ SQLite persistence survives process restart and uses conditional versioned
 writes. The current phase does not yet integrate the full worker lifecycle,
 transactional quota reservation, graceful in-flight shutdown or local API
 operator authentication. Those are Phase 9B/2B prerequisites.
+
+## Pilot safety controls
+
+The local server can require an operator token when
+`LOCAL_API_AUTH_REQUIRED=true` and `LOCAL_OPERATOR_TOKEN` is supplied through
+the process environment. The token is accepted only in the Authorization
+header; it must never be placed in a URL or logged. Requests are restricted to
+localhost origins, JSON content types and bounded per-client rate limits.
+Sensitive actions have a stricter limit and return HTTP 429 with
+`Retry-After`.
+
+The worker uses `withLeaseWatchdog()` to renew the durable job lease during a
+long operation. Renewal is conditional on the current lease ID and owner; a
+lost lease prevents the watchdog-wrapped operation from being accepted. This
+does not provide exactly-once provider execution, so uncertain provider
+outcomes remain conservative.
+
+These controls are tested locally with synthetic data only. They do not prove
+zero provider billing, production authentication readiness or safe public
+exposure. Keep the server bound to `127.0.0.1` and do not create tunnels.
