@@ -47,6 +47,14 @@ Production still requires `ADMIN_ACCESS_KEY`, `OPENKBS_API_KEY`, `STORAGE_BUCKET
 applicable. Readiness fails when required storage or OpenKBS provider configuration is missing. Mock mode
 requires no credentials and must not be used for production data.
 
+### Windows SQLite pilot foundation
+
+`functions/api/lib/sqlite-store.mjs` provides an opt-in local SQLite backend for Windows validation.
+It is not selected automatically and is not yet wired into normal research execution. A future pilot
+must use `STORAGE_BACKEND=sqlite` with an absolute `SQLITE_DB_PATH` outside the repository and `site/`
+directories. The adapter uses WAL, `synchronous=FULL`, transactions and `sqlite-vN` version tokens.
+Use a SQLite-aware backup procedure; copying a live database file is not a sufficient backup.
+
 The adapter delegates all API requests to `index.mjs`; it does not duplicate business logic. `GET /health`
 is liveness and `GET /ready` is a non-invasive configuration check. No health check performs an AI call.
 

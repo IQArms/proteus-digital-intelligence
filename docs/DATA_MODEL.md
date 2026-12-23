@@ -6,6 +6,15 @@ The storage backend is replaceable without changing this logical schema. OpenKBS
 S3-compatible backends must preserve the `data/` prefix, JSON documents, ETags, `If-Match` updates and
 `If-None-Match: *` create-only writes. No automatic migration or historical-record rewrite is performed.
 
+For the Windows pilot, `functions/api/lib/sqlite-store.mjs` provides an opt-in local backend. It stores
+the same logical keys and JSON documents in `storage_objects`; the integer `version` is exposed as a
+SQLite ETag (`"sqlite-vN"`). SQLite is not selected by default and no S3/OpenKBS records are migrated.
+
+The local adapter configures WAL journaling, `synchronous=FULL` and a busy timeout. It rejects unsafe
+database paths and protects sealed runs, snapshots and audit records from normal overwrite operations.
+It is a storage foundation only: atomic job claim, transactional quota reservation, duplicate-worker
+prevention and graceful shutdown remain future Phase 9B/2B work.
+
 Quota records use `data/provider-quotas/{provider}/{scope}.json`. They contain provider scope, period,
 configured limit, reserved and confirmed usage, reservation records and status. Reservations are
 ETag-protected; uncertain provider outcomes remain `unknown` and are not silently refunded.

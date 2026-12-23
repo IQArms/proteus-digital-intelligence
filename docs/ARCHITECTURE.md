@@ -16,7 +16,7 @@ Browser (site/)  ──HTTPS POST {action}──▶  API function (functions/api
 * **Storage**: JSON documents in object storage (chosen to avoid a fixed database cost in Phase 1).
   All storage access goes through `lib/store.mjs`; `docs/schema.sql` is the relational equivalent.
   `STORAGE_BACKEND=openkbs` preserves the current deployment, `s3` selects an explicitly configured
-  S3-compatible endpoint, and `memory` is for synthetic tests. All modes share ETag conditional writes,
+  S3-compatible endpoint, `sqlite` selects the opt-in Windows pilot backend, and `memory` is for synthetic tests. All modes share ETag conditional writes,
   create-only writes and the same `data/` key layout.
 * **Portable server**: `functions/api/server.mjs` adapts the same Lambda handler to Node's built-in HTTP
   server. It preserves API parity without requiring OpenKBS Lambda hosting. Independent S3 and direct
@@ -31,6 +31,15 @@ Browser (site/)  ──HTTPS POST {action}──▶  API function (functions/api
 * **AI providers**: `lib/provider.mjs` selects OpenKBS by default, mock mode for tests, or the direct
   Gemini adapter when `AI_PROVIDER=gemini`. Providers return suggestions only; retrieval, identity matching,
   quote verification, admission/quarantine and human review remain outside the provider.
+
+## Windows local SQLite pilot
+
+`functions/api/lib/sqlite-store.mjs` is a standalone, opt-in storage foundation for local Windows
+validation. It uses Node.js `node:sqlite`, SQLite WAL mode, `synchronous=FULL`, a busy timeout and
+version tokens (`"sqlite-vN"`) equivalent to the S3 ETag contract. It is not selected automatically,
+does not migrate OpenKBS/S3 data and is not yet wired into normal research execution. The database must
+be outside the repository and static frontend directories. Worker safety and transactional quota/job
+integration remain Phase 9B/2B work.
 
 ## Research workflow
 
