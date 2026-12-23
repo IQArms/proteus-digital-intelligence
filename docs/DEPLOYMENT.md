@@ -97,6 +97,15 @@ are `S3_FORCE_PATH_STYLE` and `S3_SESSION_TOKEN`. Production S3 mode must also s
 `S3_SUPPORTS_CONDITIONAL_WRITES=true` after verifying `If-Match` and `If-None-Match: *` behavior. The
 service refuses an unconfigured or unverified backend instead of falling back to unconditional writes.
 
+### Tavily search provider
+
+Search and AI providers are independent. Set `SEARCH_PROVIDER=tavily` with server-only `TAVILY_API_KEY`;
+optional settings are `TAVILY_SEARCH_DEPTH=basic`, `TAVILY_MONTHLY_CREDIT_LIMIT=1000` and
+`TAVILY_MAX_SEARCHES_PER_RUN=30`. The adapter sends only engine-generated queries and returns normalized
+URLs, titles, snippets and dates. It does not generate findings. Local counters are safety limits, not a
+billing guarantee; never assume they prevent paid usage. Quota pause/resume is not yet a durable worker
+feature, so quota exhaustion currently requires controlled retry or operator intervention.
+
 ### Durable jobs
 
 Jobs are persisted in the configured storage backend and use create-only idempotency records plus ETag

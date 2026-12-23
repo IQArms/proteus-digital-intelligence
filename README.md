@@ -41,6 +41,10 @@ Independent S3 mode uses `STORAGE_BACKEND=s3` plus server-only `S3_ENDPOINT`, `S
 `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and verified `S3_SUPPORTS_CONDITIONAL_WRITES=true`. The
 OpenKBS backend remains the default; no production data migration is performed by this repository.
 
+Tavily discovery is separately configured with `SEARCH_PROVIDER=tavily`, `TAVILY_API_KEY` and
+`TAVILY_SEARCH_DEPTH=basic`. Safety defaults are 1,000 monthly credits and 30 searches per run. These
+local limits do not guarantee zero billing; real Tavily validation is still required.
+
 ```
 functions/api/          Backend (Node.js 24, no npm dependencies)
   index.mjs             HTTP handler, action routing, permissions

@@ -1,0 +1,33 @@
+import { ResearchUnavailableError } from '../search.mjs';
+
+export class TavilyProviderError extends ResearchUnavailableError {
+  constructor(message, code = 'provider_unavailable', details = {}) { super(message); this.name = 'TavilyProviderError'; this.code = code; this.details = details; }
+}
+
+export function createTavilyProvider({ env = process.env, fetchImpl = globalThis.fetch, now = () => new Date().toISOString() } = {}) {
+  const key = env.TAVILY_API_KEY;
+  const depth = env.TAVILY_SEARCH_DEPTH || 'basic';
+  const monthlyLimit = Number(env.TAVILY_MONTHLY_CREDIT_LIMIT || 1000);
+  const maxPerRun = Number(env.TAVILY_MAX_SEARCHES_PER_RUN || 30);
+  let requests = 0;
+  return {
+    name: 'tavily',
+    async discover(queries) {
+      if (!key) throw new TavilyProviderError('Tavily API key is not configured', 'missing_configuration');
+      if (!Array.isArray(queries) || !queries.length) return { executed: [], links: [], usage: { provider: 'tavily', requests: 0, credits: 0 }, credits: 0 };
+      if (requests >= maxPerRun || requests >= monthlyLimit) throw new TavilyProviderError('Tavily search budget exhausted', 'quota_exhausted');
+      requests++;
+      let response, json;
+      try {
+        response = await fetchImpl('https://api.tavily.com/search', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ query: queries.join('\n'), search_depth: depth, max_results: 10, include_answer: false, include_raw_content: false }) });
+        json = await response.json().catch(() => null);
+      } catch (e) { throw new TavilyProviderError('Tavily service unavailable', e.name === 'AbortError' ? 'timeout' : 'service_unavailable'); }
+      if (!response.ok) throw new TavilyProviderError(`Tavily API returned HTTP ${response.status}`, response.status === 401 || response.status === 403 ? 'invalid_api_key' : response.status === 429 ? 'quota_exhausted' : 'provider_error', { status: response.status });
+      if (!json || !Array.isArray(json.results)) throw new TavilyProviderError('Tavily returned malformed results', 'malformed_response');
+      const links = json.results.filter((r) => typeof r.url === 'string').map((r) => ({ url: r.url, searchTitle: r.title || null, snippet: r.content || null, publishedAt: r.published_date || null, searchDomain: (() => { try { return new URL(r.url).hostname; } catch { return null; } })() }));
+      return { executed: queries, links, usage: { provider: 'tavily', requests: 1, credits: 1, timestamp: now() }, credits: 1, creditsBasis: 'tavily_request', provider: 'tavily' };
+    },
+    async health() { return { ok: !!key, provider: 'tavily', configured: !!key, searchDepth: depth }; },
+    async usage(result) { return result?.usage || null; },
+  };
+}

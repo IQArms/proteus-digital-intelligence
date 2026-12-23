@@ -22,6 +22,9 @@ Browser (site/)  ──HTTPS POST {action}──▶  API function (functions/api
   server. It preserves API parity without requiring OpenKBS Lambda hosting. Independent S3 and direct
   Gemini implementations remain future phases; local mock mode uses in-memory storage and a deterministic
   mock provider.
+* **Search providers**: `SEARCH_PROVIDER=openkbs` preserves the current OpenKBS discovery path;
+  `tavily` executes engine-generated public-web queries and returns source references only; `mock` is for
+  tests. `AI_PROVIDER` remains independent and controls analysis/validation/synthesis.
 * **Durable jobs**: `lib/jobs.mjs` stores queued/running/retryable job state under `data/jobs/`. Job
   creation is idempotent, claims use ETags and leases, and cancellation/retry state is durable. A worker
   process can execute jobs in a later operational step; no browser lock is authoritative.

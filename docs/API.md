@@ -81,6 +81,11 @@ mandatory for discovery. Missing grounding, provider quota/rate limits, invalid 
 malformed responses produce provider-unavailable errors; they do not create findings or bypass the
 evidence pipeline.
 
+Search discovery can be selected independently with server-side `SEARCH_PROVIDER=openkbs|tavily|mock`.
+The Tavily provider returns normalized search references and usage metadata only. It never writes evidence,
+changes query scope, or bypasses retrieval, identity matching, quote verification, quarantine or human
+review. `TAVILY_API_KEY` is never returned to clients.
+
 ## Asynchronous jobs
 
 The standalone service exposes `jobCreate`, `jobGet`, `jobCancel`, and `jobRetry` actions. They correspond

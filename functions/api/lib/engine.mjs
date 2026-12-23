@@ -16,6 +16,7 @@ import { retrievePage, robotsCache } from './fetcher.mjs';
 import { canonicalUrl, hostOf, registrableDomain, decodeEntities } from './urls.mjs';
 import { discover, analyzePages, semanticValidate, synthesize, ResearchUnavailableError } from './search.mjs';
 import { defaultProvider, assertProvider } from './provider.mjs';
+import { defaultSearchProvider } from './search-provider.mjs';
 import { buildIdentity, buildQueryPlan, markExecuted, marketplaceExclusion, classifySource, reliabilityFor, matchIdentity, selectPassage, CATEGORY_KEYWORDS } from './discovery.mjs';
 import { findQuote, stageFrom, dateFromQuote, natureByRules, admit, norm, SEMANTIC_VERDICTS } from './validate.mjs';
 import { incompleteIssue, groundingIssues, competencyIssue, regulatoryInfo, findDuplicates, findContradictions } from './quality.mjs';
@@ -24,6 +25,7 @@ export const SCHEMA_VERSION_RUN = 'proteus-pillar2/1.1';
 export const METHODOLOGY_VERSION = 'pillar2-discovery/1.2';
 
 const providerFor = (ctx) => assertProvider(ctx.deps?.searchProvider || defaultProvider);
+const searchFor = (ctx) => ctx.deps?.searchProvider || defaultSearchProvider;
 export const TAXONOMY_BASE = 'proteus-p2-capabilities/1';
 export { reliabilityFor };
 
@@ -236,7 +238,7 @@ async function stepDiscovery(run, ctx, step, data) {
   }
   let d;
   try {
-    d = await providerFor(ctx).discover(items.map((q) => q.query), { model: run.config.discoveryModel });
+    d = await searchFor(ctx).discover(items.map((q) => q.query), { model: run.config.discoveryModel });
   } catch (e) {
     const unavailable = e instanceof ResearchUnavailableError;
     items.forEach((q) => { q.status = unavailable ? 'service_unavailable' : 'failed'; q.error = String(e.message).slice(0, 300); });
