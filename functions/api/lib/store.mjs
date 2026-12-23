@@ -5,11 +5,13 @@
 // STORAGE_BACKEND=memory selects an in-process map; openkbs preserves the Lambda environment;
 // s3 uses explicit independent S3-compatible configuration.
 import { randomBytes, createHash } from 'node:crypto';
+import { createSqliteStore } from './sqlite-store.mjs';
 
 const BACKEND = process.env.STORAGE_BACKEND || (process.env.STORE_BACKEND === 'memory' ? 'memory' : 'openkbs');
 const BUCKET = BACKEND === 's3' ? process.env.S3_BUCKET : process.env.STORAGE_BUCKET;
 const ROOT = 'data/';
 const memory = (BACKEND === 'memory' || process.env.STORE_BACKEND === 'memory') ? new Map() : null;
+const sqlite = BACKEND === 'sqlite' ? createSqliteStore({ dbPath: process.env.SQLITE_DB_PATH }) : null;
 export const _memory = memory;
 export class ConcurrentModificationError extends Error {
   constructor(key, cause) { super('Concurrent modification detected'); this.name = 'ConcurrentModificationError'; this.code = 'CONCURRENT_MODIFICATION'; this.key = key; this.cause = cause; }
@@ -18,6 +20,7 @@ const memoryEtag = (text) => `"${createHash('sha256').update(text).digest('hex')
 const isConflict = (e) => e?.$metadata?.httpStatusCode === 412 || e?.$metadata?.httpStatusCode === 409 || e?.statusCode === 412 || e?.statusCode === 409 || e?.name === 'PreconditionFailed' || e?.name === 'ConditionalRequestConflict';
 export function storageConfig() {
   if (BACKEND === 'memory') return { backend: 'memory', ready: true, conditionalWrites: true };
+  if (BACKEND === 'sqlite') return { backend: 'sqlite', ready: !!process.env.SQLITE_DB_PATH, conditionalWrites: true };
   if (BACKEND === 'openkbs') return { backend: 'openkbs', ready: !!process.env.STORAGE_BUCKET, conditionalWrites: true };
   if (BACKEND === 's3') return { backend: 's3', ready: !!(process.env.S3_ENDPOINT && process.env.S3_REGION && process.env.S3_BUCKET && process.env.S3_ACCESS_KEY_ID && process.env.S3_SECRET_ACCESS_KEY), conditionalWrites: process.env.S3_SUPPORTS_CONDITIONAL_WRITES === 'true' };
   return { backend: BACKEND, ready: false, conditionalWrites: false };
@@ -59,6 +62,7 @@ export async function getJson(key, fallback = null) {
 }
 
 export async function getJsonWithEtag(key, fallback = null) {
+  if (sqlite) return sqlite.getJsonWithEtag(key, fallback);
   if (memory) {
     const text = memory.get(ROOT + key);
     return text === undefined ? { value: fallback, etag: null } : { value: JSON.parse(text), etag: memoryEtag(text) };
@@ -79,12 +83,14 @@ export async function putJson(key, value) {
 }
 
 export async function deleteJson(key) {
+  if (sqlite) throw new Error('SQLite record deletion is not enabled for the local pilot.');
   if (memory) { memory.delete(ROOT + key); return; }
   const { m, client: s3 } = await aws();
   await s3.send(new m.DeleteObjectCommand({ Bucket: BUCKET, Key: ROOT + key }));
 }
 
 export async function writeJson(key, value, { etag = null, createOnly = false } = {}) {
+  if (sqlite) return sqlite.writeJson(key, value, { etag, createOnly });
   if (memory) {
     const k = ROOT + key, text = JSON.stringify(value), current = memory.get(k);
     if (createOnly && current !== undefined) throw new ConcurrentModificationError(key);
@@ -117,6 +123,7 @@ export async function updateJson(key, change, { fallback = null, maxAttempts = 3
 }
 
 export async function listKeys(prefix, limit = 1000) {
+  if (sqlite) return sqlite.listKeys(prefix, limit);
   if (memory) return [...memory.keys()].filter((k) => k.startsWith(ROOT + prefix)).sort().map((k) => k.slice(ROOT.length)).slice(0, limit);
   const { m, client: s3 } = await aws();
   const out = [];
@@ -132,6 +139,7 @@ export async function listKeys(prefix, limit = 1000) {
 }
 
 export async function listJson(prefix, limit = 500) {
+  if (sqlite) return sqlite.listJson(prefix, limit);
   const ks = await listKeys(prefix, limit);
   return Promise.all(ks.map((k) => getJson(k)));
 }

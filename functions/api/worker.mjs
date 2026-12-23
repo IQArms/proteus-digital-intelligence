@@ -4,6 +4,7 @@ import { claimJob, updateJob, updateJobOwned, pauseForQuota, resumeWaiting, Leas
 import { runNextStep } from './lib/engine.mjs';
 import { DEFAULT_SETTINGS } from './lib/categories.mjs';
 import { defaultProvider } from './lib/provider.mjs';
+import { acquireLocalWorkerLock } from './lib/local-worker-lock.mjs';
 
 export async function processJob(job, { owner = `worker-${randomUUID()}`, settings, provider } = {}) {
   const claimed = await claimJob(job.jobId, owner);
@@ -29,5 +30,10 @@ export async function recoverQueuedJobs({ settings, provider } = {}) { const job
 if (import.meta.url === `file://${process.argv[1]?.replaceAll('\\', '/')}`) {
   const s = await getJson(keys.settings(), {});
   const settings = { ...DEFAULT_SETTINGS, ...s };
-  setInterval(() => recoverQueuedJobs({ settings, provider: defaultProvider }).catch((e) => console.error('worker recovery failed', e.message)), 5000);
+  const lock = process.env.WORKER_LOCK_PATH ? acquireLocalWorkerLock(process.env.WORKER_LOCK_PATH) : null;
+  let stopping = false;
+  const stop = () => { if (stopping) return; stopping = true; if (lock) lock.release(); process.exitCode = 0; };
+  process.once('SIGINT', stop); process.once('SIGTERM', stop);
+  const timer = setInterval(() => { if (!stopping) recoverQueuedJobs({ settings, provider: defaultProvider }).catch((e) => console.error('worker recovery failed', e.message)); }, 5000);
+  process.once('exit', () => { clearInterval(timer); if (lock) lock.release(); });
 }

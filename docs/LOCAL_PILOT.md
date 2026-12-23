@@ -1,0 +1,71 @@
+# Windows local pilot runbook
+
+This runbook describes the opt-in local foundation. It does not activate real
+Gemini, Tavily, OpenKBS or SharePoint operations.
+
+## Prerequisites
+
+- Windows 10/11
+- Node.js 26.x (the adapter uses `node:sqlite`)
+- A private local data directory outside the repository and `site/`
+- No production credentials in tracked files
+
+## Storage configuration
+
+The normal backend remains unchanged unless both values are explicitly set:
+
+```powershell
+$env:STORAGE_BACKEND = 'sqlite'
+$env:SQLITE_DB_PATH = 'C:\Users\<user>\AppData\Local\PROTEUS\pilot.sqlite'
+```
+
+The path must be absolute and private. Do not place the database in the Git
+repository, frontend public directory or a synchronised shared folder.
+
+The adapter uses SQLite WAL journaling, `synchronous=FULL`, a busy timeout and
+version tokens equivalent to S3 ETags (`"sqlite-vN"`). It is opt-in and does
+not migrate OpenKBS/S3 records.
+
+## API and worker
+
+The local API binds to `127.0.0.1` by default:
+
+```powershell
+cd functions/api
+npm run start:server
+```
+
+The worker is a separate process. For duplicate-worker protection, set a lock
+path outside the repository before starting it:
+
+```powershell
+$env:WORKER_LOCK_PATH = 'C:\Users\<user>\AppData\Local\PROTEUS\worker.lock'
+npm run start:worker
+```
+
+Only one process may hold the lock. Stop with Ctrl+C. Windows process
+termination can prevent cleanup handlers from running; verify the process has
+exited before starting another worker. Never delete a lock while another
+worker is active.
+
+## Provider and cost controls
+
+Provider calls are disabled for the storage foundation. A later pilot must set
+providers explicitly, define conservative per-run limits, disable OpenKBS and
+paid fallback, and stop safely on quota exhaustion. Application limits do not
+guarantee zero provider billing.
+
+## Backup and restore
+
+Use the SQLite-aware backup helper in `functions/api/lib/sqlite-backup.mjs`.
+Do not copy an active database file or WAL files with ordinary file-copy
+commands. Validate the backup with `PRAGMA integrity_check` and retain its
+SHA-256 checksum in a separate backup location. Restore to a new path first;
+never overwrite the active database automatically.
+
+## Recovery and limitations
+
+SQLite persistence survives process restart and uses conditional versioned
+writes. The current phase does not yet integrate the full worker lifecycle,
+transactional quota reservation, graceful in-flight shutdown or local API
+operator authentication. Those are Phase 9B/2B prerequisites.

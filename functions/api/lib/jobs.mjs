@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { getJson, getJsonWithEtag, writeJson, listJson, keys, newId, ConcurrentModificationError } from './store.mjs';
 
 export const JOB_STATUSES = ['queued', 'running', 'retrying', 'completed', 'failed', 'cancel_requested', 'cancelled'];
@@ -10,7 +10,8 @@ export async function createJob({ organizationId, researchRunId, createdBy, prov
   const existing = await findJobByIdempotency(organizationId, idempotencyKey);
   if (existing) return existing;
   const now = new Date().toISOString();
-  const job = { jobId: newId('job'), organizationId, researchRunId, createdBy: { id: createdBy.id, name: createdBy.name }, createdAt: now, updatedAt: now, status: 'queued', currentStep: null, completedSteps: [], failedSteps: [], retryCount: 0, idempotencyKey, leaseId: null, leaseOwner: null, leaseExpiresAt: null, provider: provider || process.env.AI_PROVIDER || 'openkbs', errorCode: null, errorMessage: null, completionTimestamp: null };
+  const jobId = process.env.STORAGE_BACKEND === 'sqlite' ? `job_${createHash('sha256').update(`${organizationId}\0${idempotencyKey}`).digest('hex').slice(0, 32)}` : newId('job');
+  const job = { jobId, organizationId, researchRunId, createdBy: { id: createdBy.id, name: createdBy.name }, createdAt: now, updatedAt: now, status: 'queued', currentStep: null, completedSteps: [], failedSteps: [], retryCount: 0, idempotencyKey, leaseId: null, leaseOwner: null, leaseExpiresAt: null, provider: provider || process.env.AI_PROVIDER || 'openkbs', errorCode: null, errorMessage: null, completionTimestamp: null };
   await writeJson(keys.job(job.jobId), job, { createOnly: true });
   return job;
 }
