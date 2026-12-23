@@ -24,7 +24,7 @@ import { incompleteIssue, groundingIssues, competencyIssue, regulatoryInfo, find
 export const SCHEMA_VERSION_RUN = 'proteus-pillar2/1.1';
 export const METHODOLOGY_VERSION = 'pillar2-discovery/1.2';
 
-const providerFor = (ctx) => assertProvider(ctx.deps?.searchProvider || defaultProvider);
+const providerFor = (ctx) => assertProvider(ctx.deps?.aiProvider || defaultProvider);
 const searchFor = (ctx) => ctx.deps?.searchProvider || defaultSearchProvider;
 export const TAXONOMY_BASE = 'proteus-p2-capabilities/1';
 export { reliabilityFor };

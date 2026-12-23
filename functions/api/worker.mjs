@@ -4,6 +4,7 @@ import { claimJob, updateJob, updateJobOwned, pauseForQuota, resumeWaiting, with
 import { runNextStep } from './lib/engine.mjs';
 import { DEFAULT_SETTINGS } from './lib/categories.mjs';
 import { defaultProvider } from './lib/provider.mjs';
+import { defaultSearchProvider } from './lib/search-provider.mjs';
 import { acquireLocalWorkerLock } from './lib/local-worker-lock.mjs';
 
 export async function processJob(job, { owner = `worker-${randomUUID()}`, settings, provider } = {}) {
@@ -16,7 +17,7 @@ export async function processJob(job, { owner = `worker-${randomUUID()}`, settin
   try {
     while (true) {
       current = await updateJobOwned(current.jobId, lease, { currentStep: run.steps.find((s) => s.status === 'pending')?.id || null });
-      const result = await withLeaseWatchdog(current.jobId, lease, () => runNextStep(org, claimed.researchRunId, settings, { id: claimed.createdBy.id, name: claimed.createdBy.name, role: 'analyst', orgIds: [org.id] }, { searchProvider: provider }));
+      const result = await withLeaseWatchdog(current.jobId, lease, () => runNextStep(org, claimed.researchRunId, settings, { id: claimed.createdBy.id, name: claimed.createdBy.name, role: 'analyst', orgIds: [org.id] }, { aiProvider: provider || defaultProvider, searchProvider: defaultSearchProvider }));
       const next = result?.steps?.find((s) => s.status === 'pending');
       if (!next) return updateJobOwned(current.jobId, lease, { status: 'completed', currentStep: null, completionTimestamp: new Date().toISOString(), leaseId: null, leaseOwner: null, leaseExpiresAt: null });
       current = await updateJobOwned(current.jobId, lease, { completedSteps: result.steps.filter((s) => s.status === 'completed').map((s) => s.id), currentStep: next.id });

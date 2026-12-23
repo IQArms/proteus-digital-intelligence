@@ -35,4 +35,16 @@ export function assertProvider(provider) {
   return provider;
 }
 
-export const defaultProvider = assertProvider(process.env.AI_PROVIDER === 'mock' ? createMockProvider() : process.env.AI_PROVIDER === 'gemini' ? createGeminiProvider() : createOpenKbsProvider());
+export const AI_PROVIDER_VALUES = Object.freeze(['openkbs', 'gemini', 'mock']);
+export function createConfiguredAIProvider(env = process.env) {
+  const value = env.AI_PROVIDER;
+  const localPilot = env.STORAGE_BACKEND === 'sqlite' || env.LOCAL_PILOT_MODE === 'true';
+  if (!value) {
+    if (localPilot) throw new Error('AI_PROVIDER must be explicitly configured in local pilot mode');
+    return createOpenKbsProvider();
+  }
+  if (!AI_PROVIDER_VALUES.includes(value)) throw new Error(`Unknown AI_PROVIDER: ${value}`);
+  return value === 'mock' ? createMockProvider() : value === 'gemini' ? createGeminiProvider({ env }) : createOpenKbsProvider();
+}
+
+export const defaultProvider = assertProvider(createConfiguredAIProvider());

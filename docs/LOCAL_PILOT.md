@@ -51,9 +51,20 @@ worker is active.
 ## Provider and cost controls
 
 Provider calls are disabled for the storage foundation. A later pilot must set
-providers explicitly, define conservative per-run limits, disable OpenKBS and
-paid fallback, and stop safely on quota exhaustion. Application limits do not
-guarantee zero provider billing.
+both providers explicitly:
+
+```powershell
+$env:AI_PROVIDER = 'gemini'       # openkbs, gemini or mock
+$env:SEARCH_PROVIDER = 'tavily'  # openkbs, tavily or mock
+```
+
+In local pilot mode, missing or unknown provider values fail closed. Tavily is
+used only for discovery; Gemini is used only for analysis, semantic validation
+and synthesis. Gemini Google Search grounding is not part of this routing.
+There is no automatic OpenKBS fallback, provider switching or model switching
+after a provider error. Quota errors pause durable jobs and resume them without
+changing the configured providers. Application limits do not guarantee zero
+provider billing.
 
 ## Backup and restore
 
