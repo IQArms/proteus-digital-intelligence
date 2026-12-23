@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { createWindowsCertificateSigner } from './windows-certificate-signer.mjs';
+
 const DEFAULT_SCOPE = 'https://graph.microsoft.com/.default';
 const DEFAULT_SAFETY_MARGIN_MS = 60_000;
 const DEFAULT_MAX_ATTEMPTS = 3;
@@ -30,6 +33,8 @@ export function createEntraTokenProvider({
   tenantId,
   clientId,
   clientSecret,
+  certificateThumbprint,
+  certificateSigner,
   fetchImpl = globalThis.fetch,
   clock = () => Date.now(),
   safetyMarginMs = DEFAULT_SAFETY_MARGIN_MS,
@@ -39,7 +44,9 @@ export function createEntraTokenProvider({
 } = {}) {
   const tenant = required(tenantId, 'ENTRA_TENANT_ID');
   const client = required(clientId, 'ENTRA_CLIENT_ID');
-  const secret = required(clientSecret, 'ENTRA_CLIENT_SECRET');
+  const useCertificate = typeof certificateThumbprint === 'string' && certificateThumbprint.trim() !== '';
+  const secret = useCertificate ? undefined : required(clientSecret, 'ENTRA_CLIENT_SECRET');
+  const signer = useCertificate ? (certificateSigner || createWindowsCertificateSigner({ thumbprint: certificateThumbprint })) : undefined;
   if (typeof fetchImpl !== 'function') throw new EntraTokenError('fetchImpl is required.', { code: 'configuration' });
   const attempts = Math.max(1, Math.min(3, Number(maxAttempts) || DEFAULT_MAX_ATTEMPTS));
   const endpoint = `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/token`;
@@ -51,7 +58,9 @@ export function createEntraTokenProvider({
     let lastError;
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
-        const body = new URLSearchParams({ client_id: client, client_secret: secret, scope, grant_type: 'client_credentials' });
+        const body = useCertificate
+          ? new URLSearchParams({ client_id: client, scope, grant_type: 'client_credentials', client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', client_assertion: await createClientAssertion({ client, endpoint, signer, clock }) })
+          : new URLSearchParams({ client_id: client, client_secret: secret, scope, grant_type: 'client_credentials' });
         const response = await fetchImpl(endpoint, {
           method: 'POST',
           headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -86,4 +95,15 @@ export function createEntraTokenProvider({
     if (!pending) pending = acquire().finally(() => { pending = undefined; });
     return pending;
   };
+}
+
+const base64url = (value) => Buffer.from(value).toString('base64url');
+
+async function createClientAssertion({ client, endpoint, signer, clock }) {
+  const now = Math.floor(clock() / 1000);
+  const header = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const payload = base64url(JSON.stringify({ iss: client, sub: client, aud: endpoint, jti: randomUUID(), iat: now, nbf: now, exp: now + 300 }));
+  const input = `${header}.${payload}`;
+  const signature = await signer(Buffer.from(input, 'utf8'));
+  return `${input}.${Buffer.from(signature).toString('base64url')}`;
 }

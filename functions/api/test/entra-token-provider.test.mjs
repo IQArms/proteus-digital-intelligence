@@ -17,6 +17,19 @@ test('acquires a token with the client credentials body and Graph scope', async 
   assert.equal(params.get('grant_type'), 'client_credentials'); assert.equal(params.get('scope'), 'https://graph.microsoft.com/.default'); assert.equal(params.get('client_secret'), 'secret');
 });
 
+test('builds a short-lived RS256 client assertion with an injected certificate-store signer', async () => {
+  let request;
+  const signer = async (data) => { assert.match(data.toString(), /^eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9\./); return Buffer.from('synthetic-signature'); };
+  const provider = createEntraTokenProvider({ tenantId: 'tenant', clientId: 'client', certificateThumbprint: 'ABC123', certificateSigner: signer, fetchImpl: async (url, init) => { request = { url, init }; return new Response(JSON.stringify({ access_token: 'cert-token', expires_in: 3600 }), { status: 200 }); }, clock: () => 1_700_000_000_000 });
+  assert.equal(await provider(), 'cert-token');
+  const params = new URLSearchParams(request.init.body);
+  const parts = params.get('client_assertion').split('.');
+  const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
+  assert.equal(params.get('client_secret'), null);
+  assert.equal(params.get('client_assertion_type'), 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer');
+  assert.equal(payload.iss, 'client'); assert.equal(payload.sub, 'client'); assert.equal(payload.aud, request.url); assert.equal(payload.exp - payload.iat, 300);
+});
+
 test('caches a token and refreshes it before expiry', async () => {
   let now = 1000; let calls = 0;
   const provider = createEntraTokenProvider({ tenantId: 't', clientId: 'c', clientSecret: 's', clock: () => now, safetyMarginMs: 100, fetchImpl: async () => new Response(JSON.stringify({ access_token: `t${++calls}`, expires_in: 1 }), { status: 200 }) });
