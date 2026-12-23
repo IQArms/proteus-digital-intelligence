@@ -10,6 +10,9 @@ Quota records use `data/provider-quotas/{provider}/{scope}.json`. They contain p
 configured limit, reserved and confirmed usage, reservation records and status. Reservations are
 ETag-protected; uncertain provider outcomes remain `unknown` and are not silently refunded.
 
+Worker leases are stored on job records. Worker updates require the current lease ID, owner, unexpired
+lease and ETag. Expired `running` jobs may be conditionally reclaimed; stale workers cannot update them.
+
 Jobs are stored as `data/jobs/{jobId}.json` and contain lifecycle state, research run reference,
 idempotency key, progress, retry count, and a time-limited lease. Jobs do not replace or alter research
 run, evidence, source, snapshot, or audit schemas.

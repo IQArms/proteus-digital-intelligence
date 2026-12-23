@@ -3,6 +3,7 @@ import { getJson, getJsonWithEtag, writeJson, listJson, keys, newId, ConcurrentM
 
 export const JOB_STATUSES = ['queued', 'running', 'retrying', 'completed', 'failed', 'cancel_requested', 'cancelled'];
 const MAX_RETRIES = 3;
+export class LeaseConflictError extends Error { constructor(message = 'Worker lease conflict') { super(message); this.name = 'LeaseConflictError'; this.code = 'LEASE_CONFLICT'; } }
 export async function findJobByIdempotency(organizationId, idempotencyKey) { return (await listJson(keys.jobsPrefix(), 500)).find((j) => j.idempotencyKey === idempotencyKey && j.organizationId === organizationId) || null; }
 export async function createJob({ organizationId, researchRunId, createdBy, provider, idempotencyKey }) {
   const existing = await findJobByIdempotency(organizationId, idempotencyKey);
@@ -19,6 +20,14 @@ export async function updateJob(jobId, change) {
   const next = { ...current.value, ...change, updatedAt: new Date().toISOString() };
   return (await writeJson(keys.job(jobId), next, { etag: current.etag })).value;
 }
+export async function updateJobOwned(jobId, lease, change, now = new Date()) {
+  const current = await getJsonWithEtag(keys.job(jobId)); const j = current.value;
+  if (!j || !['running', 'cancel_requested'].includes(j.status) || j.leaseId !== lease.leaseId || j.leaseOwner !== lease.leaseOwner || !j.leaseExpiresAt || Date.parse(j.leaseExpiresAt) <= now.getTime()) throw new LeaseConflictError();
+  if (j.status === 'cancel_requested' && change.status === 'completed') throw new LeaseConflictError('Cancellation prevents completion');
+  const next = { ...j, ...change, updatedAt: now.toISOString() };
+  return (await writeJson(keys.job(jobId), next, { etag: current.etag })).value;
+}
+export async function renewLease(jobId, lease, leaseMs = 300000, now = new Date()) { return updateJobOwned(jobId, lease, { leaseExpiresAt: new Date(now.getTime() + leaseMs).toISOString() }, now); }
 export async function claimJob(jobId, owner, leaseMs = 300000) {
   const current = await getJsonWithEtag(keys.job(jobId));
   const j = current.value;
