@@ -46,16 +46,43 @@ The adapter expects server-side configuration only:
 - `SHAREPOINT_ARCHIVE_SITE_ID`
 - `SHAREPOINT_ARCHIVE_DRIVE_ID`
 - `SHAREPOINT_ARCHIVE_ROOT`
+- `SHAREPOINT_ARCHIVE_TARGET_VERIFIED`
 
-The current module receives a `tokenProvider` dependency so token acquisition
-and renewal can later be supplied by an Entra application integration. It does
-not use a permanently embedded token and does not create Entra applications.
+### Entra token provider
+
+`functions/api/lib/archive/entra-token-provider.mjs` implements the OAuth 2.0
+client-credentials flow against the tenant token endpoint, using the Graph
+`.default` scope. It reads `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` and
+`ENTRA_CLIENT_SECRET` from server-side configuration only. Access tokens are
+cached in process memory, renewed before expiry, and concurrent acquisitions
+are deduplicated. Tokens and secrets are never persisted in S3, SharePoint,
+research records or logs.
+
+Authentication failures are normalized without returning token-endpoint bodies.
+Invalid credentials and permission failures are not retried; throttling,
+temporary server failures and network failures use bounded retries only.
+
+When enabled, configuration requires explicit tenant, client, site, drive and
+archive-root values. The root rejects traversal and encoded traversal. The
+`SHAREPOINT_ARCHIVE_TARGET_VERIFIED=true` gate is required because a drive ID
+alone does not prove that the drive is the intended
+`PROTEUS-DI-ARCHIVE-TEST` library on the `PROTEUS Partner CRM` site. There is
+no default-drive discovery or fallback to another site or library.
+
+The current Entra application uses `Sites.Selected` with a site-specific
+`write` grant. It must not be changed to `Sites.ReadWrite.All` or
+`Sites.FullControl.All`. The site grant is broader than a library-only grant,
+so target validation remains mandatory.
 
 The required Graph permission must be site-scoped where supported. Exact
 permission selection and admin consent require tenant/account verification.
 
 ## Status
 
-The adapter has deterministic mocked tests only. Real Graph behavior,
-permissions, throttling, conditional conflict semantics and SharePoint
-availability require a separate non-production integration validation.
+The provider and configuration have deterministic mocked tests only. No live
+Graph validation was performed, no production SharePoint data was accessed,
+and the archive remains disabled by default. Real Graph behavior, permission
+enforcement, drive/site identity verification, throttling, conditional conflict
+semantics and SharePoint availability require a separate non-production Gate 2
+validation. This implementation is not production-ready until that validation
+and secret-management review are complete.
