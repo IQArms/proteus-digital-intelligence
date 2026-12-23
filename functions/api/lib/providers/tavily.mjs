@@ -1,4 +1,5 @@
 import { ResearchUnavailableError } from '../search.mjs';
+import { normalizeProviderError } from '../quota-errors.mjs';
 
 export class TavilyProviderError extends ResearchUnavailableError {
   constructor(message, code = 'provider_unavailable', details = {}) { super(message); this.name = 'TavilyProviderError'; this.code = code; this.details = details; }
@@ -22,7 +23,7 @@ export function createTavilyProvider({ env = process.env, fetchImpl = globalThis
         response = await fetchImpl('https://api.tavily.com/search', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ query: queries.join('\n'), search_depth: depth, max_results: 10, include_answer: false, include_raw_content: false }) });
         json = await response.json().catch(() => null);
       } catch (e) { throw new TavilyProviderError('Tavily service unavailable', e.name === 'AbortError' ? 'timeout' : 'service_unavailable'); }
-      if (!response.ok) throw new TavilyProviderError(`Tavily API returned HTTP ${response.status}`, response.status === 401 || response.status === 403 ? 'invalid_api_key' : response.status === 429 ? 'quota_exhausted' : 'provider_error', { status: response.status });
+      if (!response.ok) { const normalized = normalizeProviderError({ provider: 'tavily', status: response.status, body: json || {}, headers: Object.fromEntries(response.headers || []) }); throw new TavilyProviderError(normalized.safeMessage, normalized.category === 'unknown_quota_limit' || normalized.category.endsWith('quota_exhausted') ? 'quota_exhausted' : normalized.category, { status: response.status, normalized }); }
       if (!json || !Array.isArray(json.results)) throw new TavilyProviderError('Tavily returned malformed results', 'malformed_response');
       const links = json.results.filter((r) => typeof r.url === 'string').map((r) => ({ url: r.url, searchTitle: r.title || null, snippet: r.content || null, publishedAt: r.published_date || null, searchDomain: (() => { try { return new URL(r.url).hostname; } catch { return null; } })() }));
       return { executed: queries, links, usage: { provider: 'tavily', requests: 1, credits: 1, timestamp: now() }, credits: 1, creditsBasis: 'tavily_request', provider: 'tavily' };

@@ -6,6 +6,10 @@ The storage backend is replaceable without changing this logical schema. OpenKBS
 S3-compatible backends must preserve the `data/` prefix, JSON documents, ETags, `If-Match` updates and
 `If-None-Match: *` create-only writes. No automatic migration or historical-record rewrite is performed.
 
+Quota records use `data/provider-quotas/{provider}/{scope}.json`. They contain provider scope, period,
+configured limit, reserved and confirmed usage, reservation records and status. Reservations are
+ETag-protected; uncertain provider outcomes remain `unknown` and are not silently refunded.
+
 Jobs are stored as `data/jobs/{jobId}.json` and contain lifecycle state, research run reference,
 idempotency key, progress, retry count, and a time-limited lease. Jobs do not replace or alter research
 run, evidence, source, snapshot, or audit schemas.

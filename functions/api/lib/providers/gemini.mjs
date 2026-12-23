@@ -1,11 +1,12 @@
 import { ResearchUnavailableError } from '../search.mjs';
+import { normalizeProviderError } from '../quota-errors.mjs';
 
 const endpoint = (model, key) => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
 const textOf = (j) => (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
 const parseJson = (text) => { try { return JSON.parse(text); } catch { const m = String(text).match(/\{[\s\S]*\}|\[[\s\S]*\]/); try { return m ? JSON.parse(m[0]) : null; } catch { return null; } } };
 
 export class GeminiProviderError extends ResearchUnavailableError {
-  constructor(message, code = 'provider_unavailable', details = {}) { super(message); this.name = 'GeminiProviderError'; this.code = code; this.details = details; }
+  constructor(message, code = 'provider_unavailable', details = {}) { super(message); this.name = 'GeminiProviderError'; this.code = code; this.details = details; this.normalized = details.normalized || null; }
 }
 
 export function createGeminiProvider({ env = process.env, fetchImpl = globalThis.fetch, now = () => new Date().toISOString() } = {}) {
@@ -20,8 +21,8 @@ export function createGeminiProvider({ env = process.env, fetchImpl = globalThis
       const json = await response.json().catch(() => null);
       if (!response.ok) {
         const status = response.status;
-        const code = status === 401 || status === 403 ? 'invalid_api_key' : status === 429 ? 'quota_exhausted' : status >= 500 ? 'service_unavailable' : 'provider_error';
-        throw new GeminiProviderError(`Gemini API returned HTTP ${status}`, code, { status });
+        const normalized = normalizeProviderError({ provider: 'gemini', status, body: json || {}, headers: Object.fromEntries(response.headers || []) });
+        throw new GeminiProviderError(normalized.safeMessage, normalized.category === 'unknown_quota_limit' || normalized.category.endsWith('quota_exhausted') ? 'quota_exhausted' : normalized.category, { status, normalized });
       }
       if (!json?.candidates?.length) throw new GeminiProviderError('Gemini returned no candidates', 'malformed_response');
       const usage = json.usageMetadata || null;
