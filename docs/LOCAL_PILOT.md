@@ -80,6 +80,10 @@ localhost origins, JSON content types and bounded per-client rate limits.
 Sensitive actions have a stricter limit and return HTTP 429 with
 `Retry-After`.
 
+For a SQLite-only local API, set `STORAGE_BACKEND=sqlite`, `SQLITE_DB_PATH` and
+the same synthetic operator value as `ADMIN_ACCESS_KEY` for the isolated test
+process. Never reuse a production administrator key in a local pilot.
+
 The worker uses `withLeaseWatchdog()` to renew the durable job lease during a
 long operation. Renewal is conditional on the current lease ID and owner; a
 lost lease prevents the watchdog-wrapped operation from being accepted. This
