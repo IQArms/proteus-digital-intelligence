@@ -68,3 +68,19 @@ export const DEFAULT_SETTINGS = {
   },
   scoring: { enabled: false, note: 'No scoring framework configured. Must be approved by PROTEUS administrators.' },
 };
+
+export const CATEGORY_IDS = new Set(DEFAULT_CATEGORIES.map((c) => c.id));
+
+export function selectCategories(settings, { categories, pilot = false } = {}) {
+  const enabled = settings.categories.filter((c) => c.enabled);
+  if (categories == null) return { categories: enabled, pilot: false };
+  if (!Array.isArray(categories) || categories.length === 0) throw new Error('categories must be a non-empty array');
+  if (new Set(categories).size !== categories.length) throw new Error('Duplicate category IDs are not allowed');
+  if (pilot && categories.length !== 1) throw new Error('Pilot mode requires exactly one category');
+  const allowed = new Set(enabled.map((c) => c.id));
+  for (const id of categories) {
+    if (typeof id !== 'string' || !CATEGORY_IDS.has(id)) throw new Error(`Unknown category: ${String(id)}`);
+    if (!allowed.has(id)) throw new Error(`Disabled category: ${id}`);
+  }
+  return { categories: enabled.filter((c) => categories.includes(c.id)), pilot: !!pilot };
+}

@@ -104,3 +104,18 @@ outcomes remain conservative.
 These controls are tested locally with synthetic data only. They do not prove
 zero provider billing, production authentication readiness or safe public
 exposure. Keep the server bound to `127.0.0.1` and do not create tunnels.
+
+## Single-category pilot
+
+`runStart` and `jobCreate` accept `pilot: true` with exactly one existing
+category ID, for example `{"pilot":true,"categories":["data_governance"]}`.
+Unknown, duplicate, empty, disabled, or multi-category pilot selections are
+rejected. Requests without `categories` retain the configured full scope.
+
+Pilot runs persist the selected, executed and unexecuted categories and their
+partial status in the run record. Restart, resume, quota waiting and lease
+takeover do not expand a pilot. At most one Tavily and three Gemini requests
+are durably reserved before an external request; uncertain outcomes consume
+the reservation and are not automatically replayed. This is a fail-closed
+budget, not an exactly-once provider-delivery guarantee. Live execution still
+requires explicit approval.

@@ -42,8 +42,8 @@ export function taxonomyOf(categories) {
 
 export const isLegacyRun = (run) => !run?.schemaVersion;
 
-export async function startRun(org, user, settings, lang) {
-  const cats = settings.categories.filter((c) => c.enabled);
+export async function startRun(org, user, settings, lang, options = {}) {
+  const cats = options.categories || settings.categories.filter((c) => c.enabled);
   const r = settings.research;
   const run = {
     id: newId('run'), orgId: org.id, schemaVersion: SCHEMA_VERSION_RUN,
@@ -57,9 +57,12 @@ export async function startRun(org, user, settings, lang) {
       pagesPerCategory: r.pagesPerCategory, charsPerPage: r.charsPerPage, semanticValidation: r.semanticValidation !== false,
       maxCreditsPerRun: r.maxCreditsPerRun, maxSitePages: r.maxSitePages, outdatedAfterYears: r.outdatedAfterYears,
       categories: cats.map((c) => c.id),
+      pilot: options.pilot === true,
+      providerBudget: options.pilot === true ? { tavily: 0, gemini: 0, maxTavily: 1, maxGemini: 3 } : null,
     },
     identity: null, queryPlan: [],
     coverage: Object.fromEntries(cats.map((c) => [c.id, { status: 'not_attempted' }])),
+    pilot: options.pilot === true ? { selectedCategory: cats[0]?.id || null, executedCategories: [], unexecutedCategories: settings.categories.filter((c) => c.enabled && !cats.some((x) => x.id === c.id)).map((c) => c.id), partial: true } : null,
     steps: [
       { id: 'site', type: 'site', status: 'pending' },
       ...cats.flatMap((c) => [
@@ -238,7 +241,7 @@ async function stepDiscovery(run, ctx, step, data) {
   }
   let d;
   try {
-    d = await searchFor(ctx).discover(items.map((q) => q.query), { model: run.config.discoveryModel });
+    d = await ctx.searchCall(items.map((q) => q.query), { model: run.config.discoveryModel });
   } catch (e) {
     const unavailable = e instanceof ResearchUnavailableError;
     items.forEach((q) => { q.status = unavailable ? 'service_unavailable' : 'failed'; q.error = String(e.message).slice(0, 300); });
@@ -326,7 +329,7 @@ async function stepAnalysis(run, ctx, step, data, settings) {
   const refs = pending.map(([id, p], i) => ({ ref: `S${i + 1}`, sourceId: id, url: p.url, title: p.title, text: p.text }));
   let a;
   try {
-      a = await providerFor(ctx).analyzePages(ctx.identity, cats, refs, { model: run.config.analysisModel, lang: run.lang });
+      a = await ctx.aiCall('analyzePages', ctx.identity, cats, refs, { model: run.config.analysisModel, lang: run.lang });
   } catch (e) {
     cov.status = e instanceof ResearchUnavailableError ? 'service_unavailable' : 'failed';
     cov.note = String(e.message).slice(0, 300);
@@ -377,7 +380,7 @@ async function stepAnalysis(run, ctx, step, data, settings) {
   else if (toCheck.length && overBudget(run, 0.4)) semNote = 'Semantic validation skipped: run credit limit reached.';
   else if (toCheck.length) {
     try {
-      const v = await providerFor(ctx).semanticValidate(toCheck.map((c, i) => ({ id: `F${i + 1}`, quote: c.rec.quote, statement: c.rec.finding })), { model: run.config.validationModel });
+      const v = await ctx.aiCall('semanticValidate', toCheck.map((c, i) => ({ id: `F${i + 1}`, quote: c.rec.quote, statement: c.rec.finding })), { model: run.config.validationModel });
       addUsage(run, step.id, 'semantic_validation', run.config.validationModel, v);
       toCheck.forEach((c, i) => { const r = v.results.find((x) => x.id === `F${i + 1}`); if (r) sem.set(c.rec.id, r); });
     } catch (e) { semNote = `Semantic validation unavailable: ${String(e.message).slice(0, 200)}`; }
@@ -417,7 +420,7 @@ async function stepConsolidate(run, ctx, step, data, settings, org) {
   const admitted = () => evidence.filter((e) => e.admission.status === 'evidence');
   if (admitted().length && !overBudget(run, 0.4)) {
     try {
-      const syn = await providerFor(ctx).synthesize(org, admitted(), { model: run.config.synthesisModel, lang: run.lang });
+      const syn = await ctx.aiCall('synthesize', org, admitted(), { model: run.config.synthesisModel, lang: run.lang });
       addUsage(run, step.id, 'synthesis', run.config.synthesisModel, syn);
       for (const c of syn.conflicts) {
         if (!Array.isArray(c.ids) || c.ids.length < 2 || !c.ids.every((id) => evidence.some((e) => e.id === id))) continue;
@@ -499,6 +502,29 @@ export async function runNextStep(org, runId, settings, user, deps = {}) {
     org, orgId: org.id, runId, website: org.website, orgDomain: registrableDomain(hostOf(org.website)),
     identity: run.identity, taxonomyVersion: run.taxonomy.version, deps,
   };
+  ctx.reserveProvider = async (providerName) => {
+    if (!run.config?.providerBudget) return;
+    const latest = await getJsonWithEtag(runKey);
+    const budget = latest.value?.config?.providerBudget;
+    const max = providerName === 'tavily' ? budget?.maxTavily : budget?.maxGemini;
+    if (!budget || !Number.isInteger(max)) throw new Error('Pilot provider budget is missing or inconsistent');
+    if ((budget[providerName] || 0) >= max) throw new Error(`${providerName} pilot request budget exhausted`);
+    const next = { ...latest.value, config: { ...latest.value.config, providerBudget: { ...budget, [providerName]: (budget[providerName] || 0) + 1 } } };
+    await writeJson(runKey, next, { etag: latest.etag });
+    Object.assign(run, next);
+  };
+  ctx.aiCall = async (method, ...args) => {
+    const provider = providerFor(ctx);
+    if (run.pilot && provider.name !== 'gemini') throw new Error('Pilot requires the configured Gemini provider');
+    await ctx.reserveProvider('gemini');
+    return provider[method](...args);
+  };
+  ctx.searchCall = async (...args) => {
+    const provider = searchFor(ctx);
+    if (run.pilot && provider.name !== 'tavily') throw new Error('Pilot requires the configured Tavily search provider');
+    await ctx.reserveProvider('tavily');
+    return provider.discover(...args);
+  };
   const before = { ev: evidence.length, src: sources.length, hyp: hypotheses.length };
 
   try {
@@ -516,6 +542,7 @@ export async function runNextStep(org, runId, settings, user, deps = {}) {
     if (step.type === 'discovery') { const ana = run.steps.find((s) => s.id === `ana:${step.categoryId}`); if (ana?.status === 'pending') ana.status = 'skipped'; }
   }
   step.finishedAt = new Date().toISOString();
+  if (run.pilot) run.pilot.executedCategories = run.steps.filter((s) => s.categoryId && s.status === 'done').map((s) => s.categoryId).filter((id, i, a) => a.indexOf(id) === i);
 
   let snapshot = null;
   if (!run.steps.some((s) => s.status === 'pending')) {

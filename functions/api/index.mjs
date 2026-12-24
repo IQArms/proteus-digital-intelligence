@@ -6,7 +6,7 @@
  */
 import { getJson, getJsonWithEtag, putJson, writeJson, listJson, keys, newId, audit, ConcurrentModificationError } from './lib/store.mjs';
 import { authenticate, can, canAccessOrg, createUser, listUsers, setUserDisabled, ROLES } from './lib/auth.mjs';
-import { DEFAULT_SETTINGS } from './lib/categories.mjs';
+import { DEFAULT_SETTINGS, selectCategories } from './lib/categories.mjs';
 import { startRun, runNextStep, retryStep, isLegacyRun, METHODOLOGY_VERSION } from './lib/engine.mjs';
 import { capabilityMap, exportJson, exportCsv, exportHypothesesCsv, SCHEMA_VERSION } from './lib/profile.mjs';
 import { applyReview, releaseQuarantine, reclassify, reviewIdentity, ReviewError, REVIEW_LAYERS } from './lib/review.mjs';
@@ -192,7 +192,11 @@ const actions = {
       const last = await getJson(keys.run(org.id, org.lastRunId));
       if (last?.status === 'running') return last;
     }
-    return startRun(org, user, await getSettings(), b.lang === 'hu' ? 'hu' : 'en');
+    const settings = await getSettings();
+    let selection;
+    try { selection = selectCategories(settings, { categories: b.categories, pilot: b.pilot === true }); }
+    catch (e) { throw new HttpError(400, e.message); }
+    return startRun(org, user, { ...settings, categories: selection.categories }, b.lang === 'hu' ? 'hu' : 'en', { categories: selection.categories, pilot: selection.pilot });
   },
   async jobCreate(user, b) {
     need(user, 'run_research');
@@ -200,7 +204,11 @@ const actions = {
     if (!b.idempotencyKey || String(b.idempotencyKey).length > 160) throw new HttpError(400, 'Valid idempotencyKey required');
     const existing = await findJobByIdempotency(org.id, String(b.idempotencyKey));
     if (existing) return existing;
-    const run = await startRun(org, user, await getSettings(), b.lang === 'hu' ? 'hu' : 'en');
+    const settings = await getSettings();
+    let selection;
+    try { selection = selectCategories(settings, { categories: b.categories, pilot: b.pilot === true }); }
+    catch (e) { throw new HttpError(400, e.message); }
+    const run = await startRun(org, user, { ...settings, categories: selection.categories }, b.lang === 'hu' ? 'hu' : 'en', { categories: selection.categories, pilot: selection.pilot });
     return createJob({ organizationId: org.id, researchRunId: run.id, createdBy: user, provider: process.env.AI_PROVIDER, idempotencyKey: String(b.idempotencyKey) });
   },
   async jobGet(user, b) { const j = await getJob(b.jobId); if (!j) throw new HttpError(410, 'Job not found'); if (!canAccessOrg(user, j.organizationId)) throw new HttpError(403, 'No access to this organization'); return j; },
