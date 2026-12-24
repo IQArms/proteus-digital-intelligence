@@ -5,6 +5,14 @@ export class TavilyProviderError extends ResearchUnavailableError {
   constructor(message, code = 'provider_unavailable', details = {}) { super(message); this.name = 'TavilyProviderError'; this.code = code; this.details = details; }
 }
 
+const NETWORK_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT']);
+const networkDiagnostic = (error) => {
+  const name = error?.name === 'AbortError' || error?.name === 'TimeoutError' ? error.name : null;
+  const code = NETWORK_CODES.has(error?.code) ? error.code : null;
+  const category = name ? 'timeout' : code ? 'network_failure' : 'provider_unavailable';
+  return { errorName: name || (error?.name === 'Error' ? 'Error' : 'UnknownError'), networkCode: code, category };
+};
+
 export function createTavilyProvider({ env = process.env, fetchImpl = globalThis.fetch, now = () => new Date().toISOString() } = {}) {
   const key = env.TAVILY_API_KEY;
   const depth = env.TAVILY_SEARCH_DEPTH || 'basic';
@@ -22,7 +30,7 @@ export function createTavilyProvider({ env = process.env, fetchImpl = globalThis
       try {
         response = await fetchImpl('https://api.tavily.com/search', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ query: queries.join('\n'), search_depth: depth, max_results: 10, include_answer: false, include_raw_content: false }) });
         json = await response.json().catch(() => null);
-      } catch (e) { throw new TavilyProviderError('Tavily service unavailable', e.name === 'AbortError' ? 'timeout' : 'service_unavailable'); }
+      } catch (e) { const diagnostic = networkDiagnostic(e); throw new TavilyProviderError('Tavily request failed', diagnostic.category, { diagnostic }); }
       if (!response.ok) { const normalized = normalizeProviderError({ provider: 'tavily', status: response.status, body: json || {}, headers: Object.fromEntries(response.headers || []) }); throw new TavilyProviderError(normalized.safeMessage, normalized.category === 'unknown_quota_limit' || normalized.category.endsWith('quota_exhausted') ? 'quota_exhausted' : normalized.category, { status: response.status, normalized }); }
       if (!json || !Array.isArray(json.results)) throw new TavilyProviderError('Tavily returned malformed results', 'malformed_response');
       const links = json.results.filter((r) => typeof r.url === 'string').map((r) => ({ url: r.url, searchTitle: r.title || null, snippet: r.content || null, publishedAt: r.published_date || null, searchDomain: (() => { try { return new URL(r.url).hostname; } catch { return null; } })() }));

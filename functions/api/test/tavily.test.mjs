@@ -23,3 +23,10 @@ test('Tavily quota errors and local run budget stop further searches', async () 
   const limited = createTavilyProvider({ env: { TAVILY_API_KEY: 'x', TAVILY_MAX_SEARCHES_PER_RUN: '1' }, fetchImpl: async () => res({ results: [] }) });
   await limited.discover(['q']); await assert.rejects(() => limited.discover(['q']), (e) => e.code === 'quota_exhausted');
 });
+
+test('Tavily preserves only allowlisted network diagnostics', async () => {
+  const provider = createTavilyProvider({ env: { TAVILY_API_KEY: 'synthetic' }, fetchImpl: async () => { const e = new Error('secret URL and query'); e.code = 'ENOTFOUND'; throw e; } });
+  await assert.rejects(() => provider.discover(['q']), (e) => e.code === 'network_failure' && e.details.diagnostic.networkCode === 'ENOTFOUND' && !e.message.includes('secret'));
+  const unknown = createTavilyProvider({ env: { TAVILY_API_KEY: 'synthetic' }, fetchImpl: async () => { const e = new Error('arbitrary'); e.code = 'SENSITIVE_CODE'; throw e; } });
+  await assert.rejects(() => unknown.discover(['q']), (e) => e.details.diagnostic.networkCode === null);
+});

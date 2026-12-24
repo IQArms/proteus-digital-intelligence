@@ -34,3 +34,13 @@ test('quota, timeout, malformed response and missing configuration are normalize
   const malformed = createGeminiProvider({ env: { GEMINI_API_KEY: 'synthetic' }, fetchImpl: async () => response({ nope: true }) });
   await assert.rejects(() => malformed.analyzePages({}, [], [], { lang: 'en' }), (e) => e.code === 'malformed_response');
 });
+
+test('Gemini uses x-goog-api-key and preserves sanitized model/operation diagnostics', async () => {
+  const provider = createGeminiProvider({ env: { GEMINI_API_KEY: 'synthetic', GEMINI_MODEL: 'test-model' }, fetchImpl: async (url, init) => {
+    assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/test-model:generateContent');
+    assert.equal(init.headers['x-goog-api-key'], 'synthetic');
+    assert.equal(init.headers.Authorization, undefined);
+    return response({ error: { status: 'INVALID_ARGUMENT', message: 'do not retain this detail' } }, 400);
+  } });
+  await assert.rejects(() => provider.analyzePages({}, [], [], { lang: 'en' }), (e) => e.details.model === 'test-model' && e.details.operation === 'analyzePages' && e.details.providerStatus === 'INVALID_ARGUMENT' && e.message === 'Gemini request failed');
+});
