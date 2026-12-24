@@ -6,6 +6,12 @@ export class TavilyProviderError extends ResearchUnavailableError {
 }
 
 const NETWORK_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT']);
+const timeoutValue = (value, fallback = 15_000) => {
+  if (value == null || value === '') return fallback;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 120_000) throw new RangeError('Tavily timeout must be an integer between 1 and 120000 ms');
+  return n;
+};
 const networkDiagnostic = (error) => {
   const name = error?.name === 'AbortError' || error?.name === 'TimeoutError' ? error.name : null;
   const code = NETWORK_CODES.has(error?.code) ? error.code : null;
@@ -18,17 +24,20 @@ export function createTavilyProvider({ env = process.env, fetchImpl = globalThis
   const depth = env.TAVILY_SEARCH_DEPTH || 'basic';
   const monthlyLimit = Number(env.TAVILY_MONTHLY_CREDIT_LIMIT || 1000);
   const maxPerRun = Number(env.TAVILY_MAX_SEARCHES_PER_RUN || 30);
+  const defaultTimeoutMs = timeoutValue(env.TAVILY_TIMEOUT_MS);
   let requests = 0;
   return {
     name: 'tavily',
-    async discover(queries) {
+    async discover(queries, { timeoutMs = defaultTimeoutMs } = {}) {
       if (!key) throw new TavilyProviderError('Tavily API key is not configured', 'missing_configuration');
       if (!Array.isArray(queries) || !queries.length) return { executed: [], links: [], usage: { provider: 'tavily', requests: 0, credits: 0 }, credits: 0 };
       if (requests >= maxPerRun || requests >= monthlyLimit) throw new TavilyProviderError('Tavily search budget exhausted', 'quota_exhausted');
       requests++;
+      const boundedTimeoutMs = timeoutValue(timeoutMs, defaultTimeoutMs);
       let response, json;
       try {
-        response = await fetchImpl('https://api.tavily.com/search', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ query: queries.join('\n'), search_depth: depth, max_results: 10, include_answer: false, include_raw_content: false }) });
+        const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(boundedTimeoutMs) : undefined;
+        response = await fetchImpl('https://api.tavily.com/search', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ query: queries.join('\n'), search_depth: depth, max_results: 10, include_answer: false, include_raw_content: false }) });
         json = await response.json().catch(() => null);
       } catch (e) { const diagnostic = networkDiagnostic(e); throw new TavilyProviderError('Tavily request failed', diagnostic.category, { diagnostic }); }
       if (!response.ok) { const normalized = normalizeProviderError({ provider: 'tavily', status: response.status, body: json || {}, headers: Object.fromEntries(response.headers || []) }); throw new TavilyProviderError(normalized.safeMessage, normalized.category === 'unknown_quota_limit' || normalized.category.endsWith('quota_exhausted') ? 'quota_exhausted' : normalized.category, { status: response.status, normalized }); }

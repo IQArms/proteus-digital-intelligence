@@ -44,3 +44,17 @@ test('Gemini uses x-goog-api-key and preserves sanitized model/operation diagnos
   } });
   await assert.rejects(() => provider.analyzePages({}, [], [], { lang: 'en' }), (e) => e.details.model === 'test-model' && e.details.operation === 'analyzePages' && e.details.providerStatus === 'INVALID_ARGUMENT' && e.message === 'Gemini request failed');
 });
+
+test('Gemini smoke output limit is explicit and normal behavior remains unchanged', async () => {
+  const bodies = [];
+  const fetchImpl = async (_url, init) => { bodies.push(JSON.parse(init.body)); return response({ candidates: [{ content: { parts: [{ text: '{"pages":[]}' }] } }] }); };
+  const smoke = createGeminiProvider({ env: { GEMINI_API_KEY: 'synthetic' }, outputTokenLimit: 256, fetchImpl });
+  await smoke.analyzePages({}, [], [], { lang: 'en' });
+  assert.equal(bodies[0].generationConfig.maxOutputTokens, 256);
+  const normal = createGeminiProvider({ env: { GEMINI_API_KEY: 'synthetic' }, fetchImpl });
+  await normal.analyzePages({}, [], [], { lang: 'en' });
+  assert.equal(bodies[1].generationConfig.maxOutputTokens, undefined);
+  assert.throws(() => createGeminiProvider({ env: { GEMINI_API_KEY: 'x' }, outputTokenLimit: 0 }), /between 1 and 8192/);
+  assert.throws(() => createGeminiProvider({ env: { GEMINI_API_KEY: 'x' }, outputTokenLimit: -1 }), /between 1 and 8192/);
+  assert.throws(() => createGeminiProvider({ env: { GEMINI_API_KEY: 'x' }, outputTokenLimit: 9000 }), /between 1 and 8192/);
+});

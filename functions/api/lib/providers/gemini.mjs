@@ -4,15 +4,22 @@ import { normalizeProviderError } from '../quota-errors.mjs';
 const endpoint = (model) => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 const textOf = (j) => (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
 const parseJson = (text) => { try { return JSON.parse(text); } catch { const m = String(text).match(/\{[\s\S]*\}|\[[\s\S]*\]/); try { return m ? JSON.parse(m[0]) : null; } catch { return null; } } };
+const tokenLimit = (value) => {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 8192) throw new RangeError('Gemini output token limit must be an integer between 1 and 8192');
+  return n;
+};
 
 export class GeminiProviderError extends ResearchUnavailableError {
   constructor(message, code = 'provider_unavailable', details = {}) { super(message); this.name = 'GeminiProviderError'; this.code = code; this.details = details; this.normalized = details.normalized || null; }
 }
 
-export function createGeminiProvider({ env = process.env, fetchImpl = globalThis.fetch, now = () => new Date().toISOString() } = {}) {
+export function createGeminiProvider({ env = process.env, fetchImpl = globalThis.fetch, now = () => new Date().toISOString(), outputTokenLimit = null } = {}) {
   const key = env.GEMINI_API_KEY;
   const model = env.GEMINI_MODEL || 'gemini-2.0-flash';
   const validationModel = env.GEMINI_VALIDATION_MODEL || model;
+  const boundedOutputTokenLimit = tokenLimit(outputTokenLimit);
   const call = async (selectedModel, body, timeoutMs = 60000, operation = 'unknown') => {
     if (!key) throw new GeminiProviderError('Gemini API key is not configured', 'missing_configuration');
     const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -34,7 +41,8 @@ export function createGeminiProvider({ env = process.env, fetchImpl = globalThis
     } finally { clearTimeout(timer); }
   };
   const structured = async (prompt, selectedModel = model, extra = {}, operation = 'structured') => {
-    const result = await call(selectedModel, { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' }, ...extra }, 60000, operation);
+    const generationConfig = { temperature: 0, responseMimeType: 'application/json', ...(boundedOutputTokenLimit == null ? {} : { maxOutputTokens: boundedOutputTokenLimit }) };
+    const result = await call(selectedModel, { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig, ...extra }, 60000, operation);
     const parsed = parseJson(textOf(result.json));
     if (!parsed) throw new GeminiProviderError('Gemini returned malformed structured output', 'malformed_response');
     return { parsed, ...result };

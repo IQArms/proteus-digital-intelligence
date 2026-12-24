@@ -30,3 +30,21 @@ test('Tavily preserves only allowlisted network diagnostics', async () => {
   const unknown = createTavilyProvider({ env: { TAVILY_API_KEY: 'synthetic' }, fetchImpl: async () => { const e = new Error('arbitrary'); e.code = 'SENSITIVE_CODE'; throw e; } });
   await assert.rejects(() => unknown.discover(['q']), (e) => e.details.diagnostic.networkCode === null);
 });
+
+test('Tavily applies bounded default and configured timeouts without retry', async () => {
+  const signals = [];
+  const p = createTavilyProvider({ env: { TAVILY_API_KEY: 'synthetic', TAVILY_TIMEOUT_MS: '1200' }, fetchImpl: async (_url, init) => { signals.push(init.signal); return res({ results: [] }); } });
+  await p.discover(['q']);
+  await p.discover(['q'], { timeoutMs: 800 });
+  assert.equal(signals.length, 2);
+  assert.equal(typeof signals[0]?.aborted, 'boolean');
+  assert.throws(() => createTavilyProvider({ env: { TAVILY_API_KEY: 'x', TAVILY_TIMEOUT_MS: '0' } }), /timeout/);
+  assert.throws(() => createTavilyProvider({ env: { TAVILY_API_KEY: 'x', TAVILY_TIMEOUT_MS: 'not-a-number' } }), /timeout/);
+});
+
+test('Tavily timeout is normalized and does not retry or fallback', async () => {
+  let calls = 0;
+  const p = createTavilyProvider({ env: { TAVILY_API_KEY: 'synthetic' }, fetchImpl: async () => { calls++; const e = new Error('aborted'); e.name = 'AbortError'; throw e; } });
+  await assert.rejects(() => p.discover(['q']), (e) => e.code === 'timeout' && e.details.diagnostic.errorName === 'AbortError');
+  assert.equal(calls, 1);
+});
