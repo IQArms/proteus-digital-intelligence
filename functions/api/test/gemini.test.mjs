@@ -58,3 +58,8 @@ test('Gemini smoke output limit is explicit and normal behavior remains unchange
   assert.throws(() => createGeminiProvider({ env: { GEMINI_API_KEY: 'x' }, outputTokenLimit: -1 }), /between 1 and 8192/);
   assert.throws(() => createGeminiProvider({ env: { GEMINI_API_KEY: 'x' }, outputTokenLimit: 9000 }), /between 1 and 8192/);
 });
+
+test('Gemini preserves sanitized fetch cause diagnostics only', async () => {
+  const p = createGeminiProvider({ env: { GEMINI_API_KEY: 'synthetic' }, fetchImpl: async () => { const e = new Error('sensitive transport detail'); e.cause = Object.assign(new Error('secret cause'), { code: 'ECONNRESET' }); throw e; } });
+  await assert.rejects(() => p.analyzePages({}, [], [], { lang: 'en' }), (e) => e.code === 'service_unavailable' && e.details.diagnostic.causeCode === 'ECONNRESET' && e.details.diagnostic.causeName === 'Error' && !e.message.includes('sensitive'));
+});

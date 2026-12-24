@@ -10,6 +10,14 @@ const tokenLimit = (value) => {
   if (!Number.isInteger(n) || n < 1 || n > 8192) throw new RangeError('Gemini output token limit must be an integer between 1 and 8192');
   return n;
 };
+const NETWORK_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT']);
+const networkDiagnostic = (error) => {
+  const name = error?.name === 'AbortError' || error?.name === 'TimeoutError' ? error.name : null;
+  const code = NETWORK_CODES.has(error?.code) ? error.code : null;
+  const causeName = error?.cause?.name === 'AbortError' || error?.cause?.name === 'TimeoutError' || error?.cause?.name === 'Error' ? error.cause.name : null;
+  const causeCode = NETWORK_CODES.has(error?.cause?.code) ? error.cause.code : null;
+  return { errorName: name || (error?.name === 'Error' ? 'Error' : 'UnknownError'), networkCode: code, causeName, causeCode };
+};
 
 export class GeminiProviderError extends ResearchUnavailableError {
   constructor(message, code = 'provider_unavailable', details = {}) { super(message); this.name = 'GeminiProviderError'; this.code = code; this.details = details; this.normalized = details.normalized || null; }
@@ -37,7 +45,8 @@ export function createGeminiProvider({ env = process.env, fetchImpl = globalThis
       return { json, usage, model: selectedModel, timestamp: now() };
     } catch (error) {
       if (error instanceof GeminiProviderError) throw error;
-      throw new GeminiProviderError(error.name === 'AbortError' ? 'Gemini request timed out' : 'Gemini service unavailable', error.name === 'AbortError' ? 'timeout' : 'service_unavailable');
+      const diagnostic = networkDiagnostic(error);
+      throw new GeminiProviderError(error.name === 'AbortError' ? 'Gemini request timed out' : 'Gemini service unavailable', error.name === 'AbortError' ? 'timeout' : 'service_unavailable', { diagnostic });
     } finally { clearTimeout(timer); }
   };
   const structured = async (prompt, selectedModel = model, extra = {}, operation = 'structured') => {
