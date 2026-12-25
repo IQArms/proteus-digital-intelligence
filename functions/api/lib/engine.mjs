@@ -244,9 +244,10 @@ async function stepDiscovery(run, ctx, step, data) {
     d = await ctx.searchCall(items.map((q) => q.query), { model: run.config.discoveryModel });
   } catch (e) {
     const unavailable = e instanceof ResearchUnavailableError;
-    items.forEach((q) => { q.status = unavailable ? 'service_unavailable' : 'failed'; q.error = String(e.message).slice(0, 300); });
+    const safeError = e.details?.diagnostic?.provider === 'tavily' ? 'Tavily request failed' : String(e.message).slice(0, 300);
+    items.forEach((q) => { q.status = unavailable ? 'service_unavailable' : 'failed'; q.error = safeError; });
     cov.status = unavailable ? 'service_unavailable' : 'failed';
-    cov.note = String(e.message).slice(0, 300);
+    cov.note = safeError;
     cov.searchAttempts = step.searchAttempts = e.attempts || null;
     const tries = e.attempts?.length > 1 ? ` after ${e.attempts.length} attempts` : '';
     run.limitations.push(`${cat}: search could not be executed${tries} (${cov.note}). No findings were generated for this search.`);
@@ -540,7 +541,12 @@ export async function runNextStep(org, runId, settings, user, deps = {}) {
     step.stats = { ...(stats || {}), newEvidence: evidence.length - before.ev, newSources: sources.length - before.src, newHypotheses: hypotheses.length - before.hyp };
   } catch (e) {
     step.status = 'failed';
-    step.error = e instanceof ResearchUnavailableError ? e.message : `Step failed: ${e.message}`;
+    const tavilyDiagnostic = e.details?.diagnostic?.provider === 'tavily' && e.details.diagnostic.operation === 'discover';
+    step.error = tavilyDiagnostic ? 'Tavily request failed' : e instanceof ResearchUnavailableError ? e.message : `Step failed: ${e.message}`;
+    if (tavilyDiagnostic) {
+      step.diagnostic = { ...e.details.diagnostic };
+      if (step.type === 'discovery' && run.coverage[step.categoryId]) run.coverage[step.categoryId].diagnostic = { ...step.diagnostic };
+    }
     if (!run.limitations.some((l) => l.startsWith(step.categoryId || step.id))) run.limitations.push(`${step.id}: ${step.error}`);
     if (step.type === 'discovery') { const ana = run.steps.find((s) => s.id === `ana:${step.categoryId}`); if (ana?.status === 'pending') ana.status = 'skipped'; }
   }
