@@ -108,8 +108,10 @@ operator authentication. Those are Phase 9B/2B prerequisites.
 
 The local server can require an operator token when
 `LOCAL_API_AUTH_REQUIRED=true` and `LOCAL_OPERATOR_TOKEN` is supplied through
-the process environment. The token is accepted only in the Authorization
-header; it must never be placed in a URL or logged. Requests are restricted to
+the process environment. The preferred header is
+`X-Local-Operator-Token`; the legacy Authorization-header form remains
+accepted when no separate admin Authorization header is needed. The operator
+token must never be placed in a URL or logged. Requests are restricted to
 localhost origins, JSON content types and bounded per-client rate limits.
 Sensitive actions have a stricter limit and return HTTP 429 with
 `Retry-After`.

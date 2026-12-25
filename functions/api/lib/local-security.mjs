@@ -10,7 +10,8 @@ export function createLocalSecurity({ env = process.env, now = () => Date.now(),
   const check = ({ headers = {}, action = '', client = 'local' } = {}) => {
     const origin = headers.origin || headers.Origin || '';
     if (!localOrigin(origin)) return { ok: false, status: 403, error: 'Untrusted origin' };
-    if (requireAuth && !same(String(headers.authorization || '').replace(/^Bearer\s+/i, ''), env.LOCAL_OPERATOR_TOKEN || '')) return { ok: false, status: 401, error: 'Local operator authorization required' };
+    const operatorHeader = headers['x-local-operator-token'] || headers['X-Local-Operator-Token'] || headers.authorization || headers.Authorization || '';
+    if (requireAuth && !same(String(operatorHeader).replace(/^Bearer\s+/i, ''), env.LOCAL_OPERATOR_TOKEN || '')) return { ok: false, status: 401, error: 'Local operator authorization required' };
     const key = `${client}:${sensitive.has(action) ? 'sensitive' : 'general'}`; const t = now(); const b = buckets.get(key);
     const max = sensitive.has(action) ? sensitiveLimit : limit;
     if (!b || t - b.start >= windowMs) buckets.set(key, { start: t, count: 1 });
