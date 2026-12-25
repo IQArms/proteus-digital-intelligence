@@ -12,6 +12,29 @@ Gemini, Tavily, OpenKBS or SharePoint operations.
 
 ## Storage configuration
 
+### Windows DPAPI credentials
+
+The local pilot includes two explicit PowerShell helpers:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap-local-secrets.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\start-local-api.ps1
+```
+
+The bootstrap creates independent 256-bit tokens and stores only
+DPAPI-CurrentUser encrypted blobs under `%LOCALAPPDATA%\PROTEUS\secrets`.
+It refuses to overwrite an existing secret set. The launcher decrypts only in
+memory and passes the values to the child Node process environment, never as
+command arguments. Same-user processes can still inspect a child environment;
+DPAPI is user-bound protection, not a process isolation boundary.
+
+Do not copy the encrypted blobs to another Windows user or machine. Credential
+rotation requires stopping the API, backing up the encrypted directory, moving
+the old blobs to a separately protected recovery location, and explicitly
+running the bootstrap again. The database and its WAL/SHM files require a
+SQLite-aware backup; encrypted credential blobs alone are not a full pilot
+backup.
+
 The normal backend remains unchanged unless both values are explicitly set:
 
 ```powershell
