@@ -32,13 +32,21 @@ export async function recoverQueuedJobs({ settings, provider } = {}) { const job
 
 export const isDirectWorkerExecution = (argvPath, moduleUrl = import.meta.url) => Boolean(argvPath) && pathToFileURL(resolve(argvPath)).href === moduleUrl;
 
+export function startWorker({ settings, provider = defaultProvider, intervalMs = 5000, lockPath = process.env.WORKER_LOCK_PATH, recover = recoverQueuedJobs } = {}) {
+  const resolvedSettings = settings || DEFAULT_SETTINGS;
+  const lock = lockPath ? acquireLocalWorkerLock(lockPath) : null;
+  let stopping = false;
+  const tick = () => stopping ? Promise.resolve([]) : recover({ settings: resolvedSettings, provider });
+  const timer = setInterval(() => { tick().catch((e) => console.error('worker recovery failed', e.message)); }, intervalMs);
+  const stop = () => { if (stopping) return; stopping = true; clearInterval(timer); if (lock) lock.release(); };
+  return { tick, stop };
+}
+
 if (isDirectWorkerExecution(process.argv[1])) {
   const s = await getJson(keys.settings(), {});
   const settings = { ...DEFAULT_SETTINGS, ...s };
-  const lock = process.env.WORKER_LOCK_PATH ? acquireLocalWorkerLock(process.env.WORKER_LOCK_PATH) : null;
-  let stopping = false;
-  const stop = () => { if (stopping) return; stopping = true; if (lock) lock.release(); process.exitCode = 0; };
+  const worker = startWorker({ settings });
+  const stop = () => { worker.stop(); process.exitCode = 0; };
   process.once('SIGINT', stop); process.once('SIGTERM', stop);
-  const timer = setInterval(() => { if (!stopping) recoverQueuedJobs({ settings, provider: defaultProvider }).catch((e) => console.error('worker recovery failed', e.message)); }, 5000);
-  process.once('exit', () => { clearInterval(timer); if (lock) lock.release(); });
+  process.once('exit', () => worker.stop());
 }
