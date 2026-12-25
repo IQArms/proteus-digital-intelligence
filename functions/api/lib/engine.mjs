@@ -511,7 +511,10 @@ export async function runNextStep(org, runId, settings, user, deps = {}) {
     if ((budget[providerName] || 0) >= max) throw new Error(`${providerName} pilot request budget exhausted`);
     const next = { ...latest.value, config: { ...latest.value.config, providerBudget: { ...budget, [providerName]: (budget[providerName] || 0) + 1 } } };
     await writeJson(runKey, next, { etag: latest.etag });
-    Object.assign(run, next);
+    // Keep in-memory step mutations made by the active lifecycle operation.
+    // The conditional write above only reserves provider budget; replacing the
+    // whole run would restore the stale `steps` array from before acquisition.
+    run.config = next.config;
   };
   ctx.aiCall = async (method, ...args) => {
     const provider = providerFor(ctx);
