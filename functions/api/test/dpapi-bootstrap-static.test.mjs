@@ -18,6 +18,6 @@ test('DPAPI bootstrap and launcher use current-user protection without plaintext
 
 test('launcher does not place secrets in command arguments or repository paths', () => {
   assert.doesNotMatch(launcher, /ArgumentList\.Add\(.*ADMIN_ACCESS_KEY|ArgumentList\.Add\(.*LOCAL_OPERATOR_TOKEN/i);
-  assert.match(launcher, /psi\.Environment\['ADMIN_ACCESS_KEY'\]/);
-  assert.match(launcher, /psi\.Environment\['LOCAL_OPERATOR_TOKEN'\]/);
+  assert.match(launcher, /psi\.EnvironmentVariables\['ADMIN_ACCESS_KEY'\]/);
+  assert.match(launcher, /psi\.EnvironmentVariables\['LOCAL_OPERATOR_TOKEN'\]/);
 });

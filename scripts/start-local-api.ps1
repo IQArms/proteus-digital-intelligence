@@ -1,7 +1,10 @@
 [CmdletBinding()]
-param([string]$SecretDirectory = (Join-Path $env:LOCALAPPDATA 'PROTEUS\secrets'), [string]$ApiDirectory = (Join-Path $PSScriptRoot '..\functions\api'))
+param([string]$SecretDirectory = '', [string]$ApiDirectory = '')
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows -and $env:OS -ne 'Windows_NT') { throw 'Windows DPAPI is required.' }
+$scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+if ([string]::IsNullOrWhiteSpace($SecretDirectory)) { $SecretDirectory = Join-Path $env:LOCALAPPDATA 'PROTEUS\secrets' }
+if ([string]::IsNullOrWhiteSpace($ApiDirectory)) { $ApiDirectory = Join-Path $scriptRoot '..\functions\api' }
 function Read-Protected([string]$name) {
   $path = Join-Path ([IO.Path]::GetFullPath($SecretDirectory)) $name
   if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing encrypted local secret: $name" }
@@ -16,14 +19,14 @@ $psi = [Diagnostics.ProcessStartInfo]::new()
 $psi.FileName = (Get-Command node.exe -ErrorAction Stop).Source
 $psi.WorkingDirectory = [IO.Path]::GetFullPath($ApiDirectory)
 $psi.UseShellExecute = $false
-$psi.ArgumentList.Add('server.mjs')
-$psi.Environment['STORAGE_BACKEND'] = 'sqlite'
-$psi.Environment['SQLITE_DB_PATH'] = (Join-Path $env:LOCALAPPDATA 'PROTEUS\pilot.sqlite')
-$psi.Environment['ADMIN_ACCESS_KEY'] = $admin
-$psi.Environment['LOCAL_OPERATOR_TOKEN'] = $operator
-$psi.Environment['LOCAL_API_AUTH_REQUIRED'] = 'true'
-$psi.Environment['HOST'] = '127.0.0.1'
-$psi.Environment['PORT'] = '8787'
+$psi.Arguments = "--input-type=module -e `"import('./server.mjs').then(({ startServer }) => startServer())`""
+$psi.EnvironmentVariables['STORAGE_BACKEND'] = 'sqlite'
+$psi.EnvironmentVariables['SQLITE_DB_PATH'] = (Join-Path $env:LOCALAPPDATA 'PROTEUS\pilot.sqlite')
+$psi.EnvironmentVariables['ADMIN_ACCESS_KEY'] = $admin
+$psi.EnvironmentVariables['LOCAL_OPERATOR_TOKEN'] = $operator
+$psi.EnvironmentVariables['LOCAL_API_AUTH_REQUIRED'] = 'true'
+$psi.EnvironmentVariables['HOST'] = '127.0.0.1'
+$psi.EnvironmentVariables['PORT'] = '8787'
 $process = [Diagnostics.Process]::Start($psi)
 Remove-Variable admin,operator -ErrorAction SilentlyContinue
 Write-Output ("Local API started with PID {0}; secrets were passed only to the child environment." -f $process.Id)

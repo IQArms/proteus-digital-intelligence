@@ -11,7 +11,8 @@ export function readiness(env = process.env) {
   if (backend === 'memory') { /* synthetic local mode */ }
   else if (backend === 'openkbs' && !env.STORAGE_BUCKET) missing.push('STORAGE_BUCKET');
   else if (backend === 's3' && (!env.S3_ENDPOINT || !env.S3_REGION || !env.S3_BUCKET || !env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY)) missing.push('S3_CONFIGURATION');
-  else if (backend !== 'openkbs' && backend !== 's3') missing.push('STORAGE_BACKEND');
+  else if (backend === 'sqlite' && !env.SQLITE_DB_PATH) missing.push('SQLITE_DB_PATH');
+  else if (backend !== 'openkbs' && backend !== 's3' && backend !== 'sqlite') missing.push('STORAGE_BACKEND');
   if (backend === 's3' && env.S3_SUPPORTS_CONDITIONAL_WRITES !== 'true') missing.push('S3_SUPPORTS_CONDITIONAL_WRITES');
   if ((env.AI_PROVIDER || 'openkbs') === 'openkbs' && !env.OPENKBS_API_KEY) missing.push('OPENKBS_API_KEY');
   return { ready: missing.length === 0, missing };
