@@ -43,3 +43,18 @@ test('Tavily diagnostics do not imply retry or fallback', async () => {
   assert.equal(p.name, 'tavily');
   assert.equal(typeof p.health, 'function');
 });
+
+test('Tavily safely classifies bounded nested causes, cycles and aggregates', async () => {
+  const nested = new Error('outer secret'); nested.cause = Object.assign(new Error('inner secret'), { code: 'ECONNRESET' });
+  const p = createTavilyProvider({ env, fetchImpl: async () => { throw nested; } });
+  await assert.rejects(() => p.discover(['secret query']), (e) => e.details.diagnostic.networkCode === 'ECONNRESET' && e.details.diagnostic.causeDepth === 1 && e.details.diagnostic.causeType === 'network' && !JSON.stringify(e).includes('secret'));
+  const cyclic = new Error('cycle'); cyclic.cause = cyclic;
+  const c = createTavilyProvider({ env, fetchImpl: async () => { throw cyclic; } });
+  await assert.rejects(() => c.discover(['q']), (e) => e.details.diagnostic.normalizedCategory === 'provider_unavailable' && e.details.diagnostic.networkCode === null);
+  const aggregate = new AggregateError([new Error('first'), Object.assign(new Error('tls'), { code: 'CERT_HAS_EXPIRED' })], 'aggregate');
+  const a = createTavilyProvider({ env, fetchImpl: async () => { throw aggregate; } });
+  await assert.rejects(() => a.discover(['q']), (e) => e.details.diagnostic.normalizedCategory === 'tls_failure' && e.details.diagnostic.networkCode === 'CERT_HAS_EXPIRED' && e.details.diagnostic.causeType === 'tls');
+  const primitive = new Error('primitive'); primitive.cause = 'not-an-error';
+  const x = createTavilyProvider({ env, fetchImpl: async () => { throw primitive; } });
+  await assert.rejects(() => x.discover(['q']), (e) => e.details.diagnostic.networkCode === null);
+});

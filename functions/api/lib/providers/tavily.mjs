@@ -6,6 +6,9 @@ export class TavilyProviderError extends ResearchUnavailableError {
 }
 
 const NETWORK_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT']);
+const ALLOWED_CODES = new Set([...NETWORK_CODES, 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_SOCKET', 'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'SELF_SIGNED_CERT_IN_CHAIN', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'ERR_TLS_CERT_ALTNAME_INVALID']);
+const TLS_CODES = new Set(['CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'SELF_SIGNED_CERT_IN_CHAIN', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'ERR_TLS_CERT_ALTNAME_INVALID']);
+const MAX_CAUSE_DEPTH = 6;
 const timeoutValue = (value, fallback = 15_000) => {
   if (value == null || value === '') return fallback;
   const n = Number(value);
@@ -13,16 +16,28 @@ const timeoutValue = (value, fallback = 15_000) => {
   return n;
 };
 const networkDiagnostic = (error) => {
-  const name = error?.name === 'AbortError' || error?.name === 'TimeoutError' ? error.name : null;
-  const code = NETWORK_CODES.has(error?.code) ? error.code : null;
-  const category = name ? 'timeout' : code ? 'network_failure' : 'provider_unavailable';
-  return { errorName: name || (error?.name === 'Error' ? 'Error' : 'UnknownError'), networkCode: code, category };
+  const seen = new Set(); const queue = [{ node: error, depth: 0 }]; let found = null;
+  while (queue.length && !found) {
+    const { node, depth } = queue.shift();
+    if (!node || (typeof node !== 'object' && typeof node !== 'function') || depth > MAX_CAUSE_DEPTH || seen.has(node)) continue;
+    seen.add(node);
+    const name = node.name === 'AbortError' || node.name === 'TimeoutError' ? node.name : null;
+    const code = typeof node.code === 'string' && ALLOWED_CODES.has(node.code) ? node.code : null;
+    if (name || code) { found = { name, code, depth, type: name || (TLS_CODES.has(code) ? 'tls' : 'network') }; break; }
+    if (node.cause && (typeof node.cause === 'object' || typeof node.cause === 'function')) queue.push({ node: node.cause, depth: depth + 1 });
+    if (Array.isArray(node.errors)) for (const nested of node.errors) if (nested && (typeof nested === 'object' || typeof nested === 'function')) queue.push({ node: nested, depth: depth + 1 });
+  }
+  const errorName = found?.name || (error?.name === 'Error' ? 'Error' : 'UnknownError');
+  const networkCode = found?.code || null;
+  const category = found?.name ? 'timeout' : found?.code && TLS_CODES.has(found.code) ? 'tls_failure' : found?.code ? 'network_failure' : 'provider_unavailable';
+  return { errorName, networkCode, category, ...(found && found.depth > 0 ? { causeDepth: found.depth, causeType: found.type } : {}) };
 };
-const safeDiagnostic = ({ category = 'provider_unavailable', status = null, errorName = null, networkCode = null, timeout = false, responseParseError = false, failurePhase = 'UNKNOWN' } = {}) => ({
+const safeDiagnostic = ({ category = 'provider_unavailable', status = null, errorName = null, networkCode = null, timeout = false, responseParseError = false, failurePhase = 'UNKNOWN', causeDepth = null, causeType = null } = {}) => ({
   provider: 'tavily', operation: 'discover', normalizedCategory: category,
   ...(Number.isInteger(status) ? { httpStatus: status } : {}),
   errorName: errorName || null, networkCode: networkCode || null,
   failurePhase: ['FETCH_FAILURE', 'RESPONSE_READ_FAILURE', 'JSON_PARSE_FAILURE', 'HTTP_ERROR', 'UNKNOWN'].includes(failurePhase) ? failurePhase : 'UNKNOWN',
+  ...(Number.isInteger(causeDepth) && causeDepth > 0 ? { causeDepth } : {}), ...(causeType === 'network' || causeType === 'tls' ? { causeType } : {}),
   ...(timeout ? { timeout: true } : {}), ...(responseParseError ? { responseParseError: true } : {}),
 });
 
@@ -45,7 +60,7 @@ export function createTavilyProvider({ env = process.env, fetchImpl = globalThis
       try {
         const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(boundedTimeoutMs) : undefined;
         response = await fetchImpl('https://api.tavily.com/search', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ query: queries.join('\n'), search_depth: depth, max_results: 10, include_answer: false, include_raw_content: false }) });
-      } catch (e) { const diagnostic = networkDiagnostic(e); throw new TavilyProviderError('Tavily request failed', diagnostic.category, { diagnostic: safeDiagnostic({ category: diagnostic.category, errorName: diagnostic.errorName, networkCode: diagnostic.networkCode, timeout: diagnostic.category === 'timeout', failurePhase: 'FETCH_FAILURE' }) }); }
+      } catch (e) { const diagnostic = networkDiagnostic(e); throw new TavilyProviderError('Tavily request failed', diagnostic.category, { diagnostic: safeDiagnostic({ ...diagnostic, timeout: diagnostic.category === 'timeout', failurePhase: 'FETCH_FAILURE' }) }); }
       try {
         if (typeof response.text === 'function') {
           const text = await response.text();
