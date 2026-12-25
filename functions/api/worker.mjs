@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { getJson, listJson, keys } from './lib/store.mjs';
 import { claimJob, updateJob, updateJobOwned, pauseForQuota, resumeWaiting, withLeaseWatchdog, LeaseConflictError } from './lib/jobs.mjs';
 import { runNextStep } from './lib/engine.mjs';
@@ -28,7 +30,9 @@ export async function processJob(job, { owner = `worker-${randomUUID()}`, settin
 
 export async function recoverQueuedJobs({ settings, provider } = {}) { const jobs = await listJson(keys.jobsPrefix(), 500); const eligible = []; for (const j of jobs) { if (j.status === 'waiting_for_quota') { const resumed = await resumeWaiting(j.jobId); if (resumed) eligible.push(resumed); } else if (['queued', 'retrying'].includes(j.status) || (j.status === 'running' && j.leaseExpiresAt && Date.parse(j.leaseExpiresAt) <= Date.now())) eligible.push(j); } return Promise.all(eligible.map((j) => processJob(j, { settings, provider }))); }
 
-if (import.meta.url === `file://${process.argv[1]?.replaceAll('\\', '/')}`) {
+export const isDirectWorkerExecution = (argvPath, moduleUrl = import.meta.url) => Boolean(argvPath) && pathToFileURL(resolve(argvPath)).href === moduleUrl;
+
+if (isDirectWorkerExecution(process.argv[1])) {
   const s = await getJson(keys.settings(), {});
   const settings = { ...DEFAULT_SETTINGS, ...s };
   const lock = process.env.WORKER_LOCK_PATH ? acquireLocalWorkerLock(process.env.WORKER_LOCK_PATH) : null;
