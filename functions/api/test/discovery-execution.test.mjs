@@ -34,13 +34,13 @@ test('mocked discovery success persists result, step completion and budget', asy
 
 test('mocked Tavily failure reaches a persisted terminal step with safe diagnostics without refund', async () => {
   let calls = 0;
-  const fixture = await setup({ name: 'tavily', async discover() { calls++; const e = new ResearchUnavailableError('synthetic unavailable'); e.code = 'network_failure'; e.details = { diagnostic: { provider: 'tavily', operation: 'discover', normalizedCategory: 'network_failure', errorName: 'Error', networkCode: 'ECONNRESET' } }; throw e; } });
+  const fixture = await setup({ name: 'tavily', async discover() { calls++; const e = new ResearchUnavailableError('synthetic unavailable'); e.code = 'network_failure'; e.details = { diagnostic: { provider: 'tavily', operation: 'discover', normalizedCategory: 'network_failure', errorName: 'Error', networkCode: 'ECONNRESET', failurePhase: 'FETCH_FAILURE' } }; throw e; } });
   const result = await runNextStep(fixture.org, fixture.run.id, DEFAULT_SETTINGS, { id: 'operator' }, { searchProvider: fixture.searchProvider, aiProvider: ai });
   const persisted = await getJson(keys.run(fixture.org.id, fixture.run.id));
   assert.equal(calls, 1);
   assert.equal(result.steps.find((s) => s.id === 'disc:data_governance').status, 'failed');
   assert.equal(persisted.steps.find((s) => s.id === 'disc:data_governance').status, 'failed');
   assert.equal(persisted.config.providerBudget.tavily, 1);
-  assert.deepEqual(persisted.steps.find((s) => s.id === 'disc:data_governance').diagnostic, { provider: 'tavily', operation: 'discover', normalizedCategory: 'network_failure', errorName: 'Error', networkCode: 'ECONNRESET' });
+  assert.deepEqual(persisted.steps.find((s) => s.id === 'disc:data_governance').diagnostic, { provider: 'tavily', operation: 'discover', normalizedCategory: 'network_failure', errorName: 'Error', networkCode: 'ECONNRESET', failurePhase: 'FETCH_FAILURE' });
   assert.doesNotMatch(JSON.stringify(persisted), /synthetic unavailable|Authorization|TAVILY_API_KEY/);
 });

@@ -18,10 +18,11 @@ const networkDiagnostic = (error) => {
   const category = name ? 'timeout' : code ? 'network_failure' : 'provider_unavailable';
   return { errorName: name || (error?.name === 'Error' ? 'Error' : 'UnknownError'), networkCode: code, category };
 };
-const safeDiagnostic = ({ category = 'provider_unavailable', status = null, errorName = null, networkCode = null, timeout = false, responseParseError = false } = {}) => ({
+const safeDiagnostic = ({ category = 'provider_unavailable', status = null, errorName = null, networkCode = null, timeout = false, responseParseError = false, failurePhase = 'UNKNOWN' } = {}) => ({
   provider: 'tavily', operation: 'discover', normalizedCategory: category,
   ...(Number.isInteger(status) ? { httpStatus: status } : {}),
   errorName: errorName || null, networkCode: networkCode || null,
+  failurePhase: ['FETCH_FAILURE', 'RESPONSE_READ_FAILURE', 'JSON_PARSE_FAILURE', 'HTTP_ERROR', 'UNKNOWN'].includes(failurePhase) ? failurePhase : 'UNKNOWN',
   ...(timeout ? { timeout: true } : {}), ...(responseParseError ? { responseParseError: true } : {}),
 });
 
@@ -44,10 +45,18 @@ export function createTavilyProvider({ env = process.env, fetchImpl = globalThis
       try {
         const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(boundedTimeoutMs) : undefined;
         response = await fetchImpl('https://api.tavily.com/search', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ query: queries.join('\n'), search_depth: depth, max_results: 10, include_answer: false, include_raw_content: false }) });
-        json = await response.json().catch(() => null);
-      } catch (e) { const diagnostic = networkDiagnostic(e); throw new TavilyProviderError('Tavily request failed', diagnostic.category, { diagnostic: safeDiagnostic({ category: diagnostic.category, errorName: diagnostic.errorName, networkCode: diagnostic.networkCode, timeout: diagnostic.category === 'timeout' }) }); }
-      if (!response.ok) { const normalized = normalizeProviderError({ provider: 'tavily', status: response.status, body: json || {}, headers: Object.fromEntries(response.headers || []) }); const category = normalized.category === 'unknown_quota_limit' || normalized.category.endsWith('quota_exhausted') ? 'quota_exhausted' : normalized.category; throw new TavilyProviderError(normalized.safeMessage, category, { diagnostic: safeDiagnostic({ category, status: response.status }) }); }
-      if (!json || !Array.isArray(json.results)) throw new TavilyProviderError('Tavily returned malformed results', 'malformed_response', { diagnostic: safeDiagnostic({ category: 'malformed_response', responseParseError: true }) });
+      } catch (e) { const diagnostic = networkDiagnostic(e); throw new TavilyProviderError('Tavily request failed', diagnostic.category, { diagnostic: safeDiagnostic({ category: diagnostic.category, errorName: diagnostic.errorName, networkCode: diagnostic.networkCode, timeout: diagnostic.category === 'timeout', failurePhase: 'FETCH_FAILURE' }) }); }
+      try {
+        if (typeof response.text === 'function') {
+          const text = await response.text();
+          try { json = text ? JSON.parse(text) : null; } catch { throw new TavilyProviderError('Tavily returned malformed results', 'malformed_response', { diagnostic: safeDiagnostic({ category: 'malformed_response', status: response.status, responseParseError: true, failurePhase: 'JSON_PARSE_FAILURE' }) }); }
+        } else json = await response.json();
+      } catch (e) {
+        if (e instanceof TavilyProviderError) throw e;
+        throw new TavilyProviderError('Tavily response body could not be read', 'provider_unavailable', { diagnostic: safeDiagnostic({ category: 'provider_unavailable', status: response.status, errorName: e?.name === 'Error' ? 'Error' : 'UnknownError', failurePhase: 'RESPONSE_READ_FAILURE' }) });
+      }
+      if (!response.ok) { const normalized = normalizeProviderError({ provider: 'tavily', status: response.status, body: json || {}, headers: Object.fromEntries(response.headers || []) }); const category = normalized.category === 'unknown_quota_limit' || normalized.category.endsWith('quota_exhausted') ? 'quota_exhausted' : normalized.category; throw new TavilyProviderError(normalized.safeMessage, category, { diagnostic: safeDiagnostic({ category, status: response.status, failurePhase: 'HTTP_ERROR' }) }); }
+      if (!json || !Array.isArray(json.results)) throw new TavilyProviderError('Tavily returned malformed results', 'malformed_response', { diagnostic: safeDiagnostic({ category: 'malformed_response', responseParseError: true, failurePhase: 'JSON_PARSE_FAILURE' }) });
       const links = json.results.filter((r) => typeof r.url === 'string').map((r) => ({ url: r.url, searchTitle: r.title || null, snippet: r.content || null, publishedAt: r.published_date || null, searchDomain: (() => { try { return new URL(r.url).hostname; } catch { return null; } })() }));
       return { executed: queries, links, usage: { provider: 'tavily', requests: 1, credits: 1, timestamp: now() }, credits: 1, creditsBasis: 'tavily_request', provider: 'tavily' };
     },

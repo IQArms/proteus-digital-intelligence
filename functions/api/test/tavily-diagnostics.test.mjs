@@ -19,18 +19,20 @@ test('Tavily diagnostics are safe and allowlisted for network and response failu
   for (const [label, failure, category] of cases) {
     const p = createTavilyProvider({ env, fetchImpl: async () => { throw failure; } });
     await assert.rejects(() => p.discover(['synthetic query']), (e) => {
-      assert.equal(e.code, category); assert.deepEqual(e.details.diagnostic, { provider: 'tavily', operation: 'discover', normalizedCategory: category, errorName: label === 'AbortError' || label === 'TimeoutError' ? label : 'Error', networkCode: label === 'AbortError' || label === 'TimeoutError' ? null : label, ...(label === 'AbortError' || label === 'TimeoutError' ? { timeout: true } : {}) });
+      assert.equal(e.code, category); assert.deepEqual(e.details.diagnostic, { provider: 'tavily', operation: 'discover', normalizedCategory: category, errorName: label === 'AbortError' || label === 'TimeoutError' ? label : 'Error', networkCode: label === 'AbortError' || label === 'TimeoutError' ? null : label, failurePhase: 'FETCH_FAILURE', ...(label === 'AbortError' || label === 'TimeoutError' ? { timeout: true } : {}) });
       assert.doesNotMatch(JSON.stringify(e), /synthetic-secret|synthetic query|secret query/); return true;
     });
   }
   for (const status of [400, 401, 403, 429, 500, 503]) {
     const p = createTavilyProvider({ env, fetchImpl: async () => response(status, {}) });
-    await assert.rejects(() => p.discover(['synthetic query']), (e) => { assert.equal(e.details.diagnostic.httpStatus, status); assert.equal(e.details.diagnostic.provider, 'tavily'); return true; });
+    await assert.rejects(() => p.discover(['synthetic query']), (e) => { assert.equal(e.details.diagnostic.httpStatus, status); assert.equal(e.details.diagnostic.failurePhase, 'HTTP_ERROR'); assert.equal(e.details.diagnostic.provider, 'tavily'); return true; });
   }
   const malformed = createTavilyProvider({ env, fetchImpl: async () => response(200, { invalid: true }) });
-  await assert.rejects(() => malformed.discover(['synthetic query']), (e) => e.details.diagnostic.responseParseError === true);
+  await assert.rejects(() => malformed.discover(['synthetic query']), (e) => e.details.diagnostic.responseParseError === true && e.details.diagnostic.failurePhase === 'JSON_PARSE_FAILURE');
   const unknown = createTavilyProvider({ env, fetchImpl: async () => { throw new Error('arbitrary secret query'); } });
   await assert.rejects(() => unknown.discover(['synthetic query']), (e) => e.details.diagnostic.errorName === 'Error' && !JSON.stringify(e).includes('arbitrary'));
+  const bodyRead = createTavilyProvider({ env, fetchImpl: async () => ({ ok: true, status: 200, async text() { throw new Error('secret body'); } }) });
+  await assert.rejects(() => bodyRead.discover(['synthetic query']), (e) => e.details.diagnostic.failurePhase === 'RESPONSE_READ_FAILURE');
 });
 
 test('Tavily diagnostics do not imply retry or fallback', async () => {
