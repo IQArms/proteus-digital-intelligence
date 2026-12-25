@@ -1,5 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
-import { getJson, getJsonWithEtag, writeJson, listJson, keys, newId, ConcurrentModificationError } from './store.mjs';
+import { getJson, getJsonWithEtag, writeJson, listJson, keys, newId, audit, ConcurrentModificationError } from './store.mjs';
 
 export const JOB_STATUSES = ['queued', 'running', 'retrying', 'completed', 'failed', 'cancel_requested', 'cancelled'];
 JOB_STATUSES.push('waiting_for_quota');
@@ -48,3 +48,28 @@ export async function claimJob(jobId, owner, leaseMs = 300000) {
 }
 export async function requestCancel(job) { return updateJob(job.jobId, { status: job.status === 'queued' ? 'cancelled' : 'cancel_requested' }); }
 export async function retryJob(job) { if (job.retryCount >= MAX_RETRIES) throw new Error('Retry limit reached'); return updateJob(job.jobId, { status: 'retrying', retryCount: job.retryCount + 1, errorCode: null, errorMessage: null, leaseId: null, leaseOwner: null, leaseExpiresAt: null }); }
+
+export async function closeInterruptedPilot({ jobId, runId, actor, now = new Date() }) {
+  const jobDoc = await getJsonWithEtag(keys.job(jobId));
+  const job = jobDoc.value;
+  if (!job || job.researchRunId !== runId || job.status !== 'running') throw new Error('Only the specified running pilot job can be closed.');
+  if (job.leaseExpiresAt && Date.parse(job.leaseExpiresAt) > now.getTime()) throw new LeaseConflictError('The pilot worker lease is still active.');
+  const runDoc = await getJsonWithEtag(keys.run(job.organizationId, runId));
+  const run = runDoc.value;
+  if (!run || run.orgId !== job.organizationId || run.sealed || run.status !== 'running' || run.config?.pilot !== true) throw new Error('Pilot run is not eligible for interrupted closure.');
+  const [evidence, sources, hypotheses] = await Promise.all([
+    getJson(keys.evidence(job.organizationId, runId), []), getJson(keys.sources(job.organizationId, runId), []), getJson(keys.hypotheses(job.organizationId, runId), []),
+  ]);
+  if (evidence.length || sources.length || hypotheses.length) throw new Error('Interrupted pilot has persisted research output; manual review is required.');
+  const closedAt = now.toISOString();
+  const closedRun = { ...run, status: 'failed', completedAt: closedAt, limitations: [...(run.limitations || []), 'Pilot closed after worker interruption; provider outcome remained unknown.'] };
+  const closedJob = { ...job, status: 'failed', errorCode: 'PILOT_INTERRUPTED', errorMessage: 'Pilot closed safely after an expired worker lease.', leaseId: null, leaseOwner: null, leaseExpiresAt: null, completionTimestamp: closedAt, updatedAt: closedAt };
+  const runWrite = await writeJson(keys.run(job.organizationId, runId), closedRun, { etag: runDoc.etag });
+  try { await writeJson(keys.job(jobId), closedJob, { etag: jobDoc.etag }); }
+  catch (error) {
+    try { await writeJson(keys.run(job.organizationId, runId), run, { etag: runWrite.etag }); } catch { /* preserve the original error; operator must inspect */ }
+    throw error;
+  }
+  await audit(job.organizationId, actor, 'pilot_interrupted_closed', { jobId, runId, reason: 'expired_lease_unknown_provider_outcome', tavilyReservationPreserved: run.config?.providerBudget?.tavily ?? null });
+  return { job: closedJob, run: closedRun };
+}

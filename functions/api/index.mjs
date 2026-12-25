@@ -10,7 +10,7 @@ import { DEFAULT_SETTINGS, selectCategories } from './lib/categories.mjs';
 import { startRun, runNextStep, retryStep, isLegacyRun, METHODOLOGY_VERSION } from './lib/engine.mjs';
 import { capabilityMap, exportJson, exportCsv, exportHypothesesCsv, SCHEMA_VERSION } from './lib/profile.mjs';
 import { applyReview, releaseQuarantine, reclassify, reviewIdentity, ReviewError, REVIEW_LAYERS } from './lib/review.mjs';
-import { createJob, findJobByIdempotency, getJob, requestCancel, retryJob } from './lib/jobs.mjs';
+import { createJob, findJobByIdempotency, getJob, requestCancel, retryJob, closeInterruptedPilot } from './lib/jobs.mjs';
 
 const allowedOrigins = () => new Set((process.env.CORS_ORIGINS || '').split(',').map((x) => x.trim()).filter(Boolean));
 const corsHeaders = (origin) => ({
@@ -214,6 +214,7 @@ const actions = {
   async jobGet(user, b) { const j = await getJob(b.jobId); if (!j) throw new HttpError(410, 'Job not found'); if (!canAccessOrg(user, j.organizationId)) throw new HttpError(403, 'No access to this organization'); return j; },
   async jobCancel(user, b) { const j = await actions.jobGet(user, b); need(user, 'run_research'); return requestCancel(j); },
   async jobRetry(user, b) { const j = await actions.jobGet(user, b); need(user, 'run_research'); if (j.status !== 'failed') throw new HttpError(409, 'Only failed jobs can be retried'); return retryJob(j); },
+  async jobCloseInterrupted(user, b) { need(user, 'manage'); try { return await closeInterruptedPilot({ jobId: b.jobId, runId: b.runId, actor: user }); } catch (e) { throw new HttpError(e.code === 'LEASE_CONFLICT' ? 409 : 400, e.message); } },
   async runStep(user, b) {
     need(user, 'run_research');
     const org = await loadOrg(user, b.orgId);
