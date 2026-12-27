@@ -254,6 +254,7 @@ async function stepDiscovery(run, ctx, step, data) {
     throw e;
   }
   cov.searchAttempts = step.searchAttempts = d.attempts || null;
+  cov.resultDiagnostics = { ...(d.diagnostics || {}), linksReceived: Array.isArray(d.links) ? d.links.length : 0 };
   addUsage(run, step.id, 'discovery', run.config.discoveryModel, d);
   const links = [];
   const seen = new Set(data.sources.map((s) => s.url));
@@ -267,6 +268,7 @@ async function stepDiscovery(run, ctx, step, data) {
   cov.queriesExecuted = ex.executed;
   if (ex.unplanned.length) cov.unplannedQueries = ex.unplanned;
   cov.linksReturned = links.length;
+  cov.resultDiagnostics.linksCanonicalized = links.length;
   cov.excludedLinks = [];
   const fresh = links.filter((l) => {
     if (l.known) return false;
@@ -275,6 +277,8 @@ async function stepDiscovery(run, ctx, step, data) {
     return !x;
   });
   cov.linksNew = fresh.length;
+  cov.resultDiagnostics.linksNew = fresh.length;
+  cov.resultDiagnostics.excluded = cov.excludedLinks.length;
   if (!ex.executed) {
     cov.status = 'failed';
     cov.note = 'The search service did not report executing any planned query.';
@@ -290,6 +294,7 @@ async function stepDiscovery(run, ctx, step, data) {
   const take = (l) => { const h = hostOf(l.url); if ((perHost[h] || 0) >= 2 || pick.length >= n) return; perHost[h] = (perHost[h] || 0) + 1; pick.push(l); };
   for (let i = 0; pick.length < n && (i < off.length || i < own.length); i++) { if (off[i]) take(off[i]); if (own[i]) take(own[i]); }
   cov.selected = pick.length;
+  cov.resultDiagnostics.selected = pick.length;
   const allowed = robotsCache();
   const retrieve = ctx.deps?.retrieveProvider || retrievePage;
   const results = await Promise.all(pick.map(async (l) => ({ l, ...(await retrieve(l.url, { allowed, timeoutMs: 8000 })) })));
@@ -309,6 +314,7 @@ async function stepDiscovery(run, ctx, step, data) {
       text: selectPassage(page.plain, { identity: ctx.identity, keywords: CATEGORY_KEYWORDS[cat] || [], maxChars: run.config.charsPerPage }),
     };
   }
+  cov.resultDiagnostics.retrieved = cov.retrieved;
   const analyzable = Object.values(data.passages).filter((p) => p.categoryId === cat).length;
   cov.status = analyzable ? 'searched' : 'completed_no_sources';
   if (!analyzable) cov.note = links.length ? 'Searches returned results, but no new page about the organization could be retrieved.' : 'Searches executed; no results returned.';

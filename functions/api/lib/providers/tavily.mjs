@@ -72,8 +72,10 @@ export function createTavilyProvider({ env = process.env, fetchImpl = globalThis
       }
       if (!response.ok) { const normalized = normalizeProviderError({ provider: 'tavily', status: response.status, body: json || {}, headers: Object.fromEntries(response.headers || []) }); const category = normalized.category === 'unknown_quota_limit' || normalized.category.endsWith('quota_exhausted') ? 'quota_exhausted' : normalized.category; throw new TavilyProviderError(normalized.safeMessage, category, { diagnostic: safeDiagnostic({ category, status: response.status, failurePhase: 'HTTP_ERROR' }) }); }
       if (!json || !Array.isArray(json.results)) throw new TavilyProviderError('Tavily returned malformed results', 'malformed_response', { diagnostic: safeDiagnostic({ category: 'malformed_response', responseParseError: true, failurePhase: 'JSON_PARSE_FAILURE' }) });
+      const rawResults = json.results.length;
+      const urlResults = json.results.filter((r) => typeof r.url === 'string').length;
       const links = json.results.filter((r) => typeof r.url === 'string').map((r) => ({ url: r.url, searchTitle: r.title || null, snippet: r.content || null, publishedAt: r.published_date || null, searchDomain: (() => { try { return new URL(r.url).hostname; } catch { return null; } })() }));
-      return { executed: queries, links, usage: { provider: 'tavily', requests: 1, credits: 1, timestamp: now() }, credits: 1, creditsBasis: 'tavily_request', provider: 'tavily' };
+      return { executed: queries, links, diagnostics: { rawResults, urlResults, linksMapped: links.length }, usage: { provider: 'tavily', requests: 1, credits: 1, timestamp: now() }, credits: 1, creditsBasis: 'tavily_request', provider: 'tavily' };
     },
     async health() { return { ok: !!key, provider: 'tavily', configured: !!key, searchDepth: depth }; },
     async usage(result) { return result?.usage || null; },

@@ -7,6 +7,14 @@ test('Tavily normalizes public search results and preserves URLs', async () => {
   const p = createTavilyProvider({ env: { TAVILY_API_KEY: 'synthetic', TAVILY_SEARCH_DEPTH: 'basic' }, fetchImpl: async (url, init) => { assert.equal(url, 'https://api.tavily.com/search'); assert.match(init.headers.Authorization, /synthetic/); return res({ results: [{ url: 'https://example.org/a', title: 'A', content: 'snippet', published_date: '2026-01-01' }] }); } });
   const r = await p.discover(['planned query']);
   assert.equal(r.links[0].url, 'https://example.org/a'); assert.equal(r.links[0].snippet, 'snippet'); assert.equal(r.credits, 1);
+  assert.deepEqual(r.diagnostics, { rawResults: 1, urlResults: 1, linksMapped: 1 });
+});
+
+test('Tavily discovery diagnostics contain counts only', async () => {
+  const p = createTavilyProvider({ env: { TAVILY_API_KEY: 'synthetic' }, fetchImpl: async () => res({ results: [{ url: 'https://example.org/a' }, { title: 'no-url' }] }) });
+  const result = await p.discover(['q']);
+  assert.deepEqual(result.diagnostics, { rawResults: 2, urlResults: 1, linksMapped: 1 });
+  assert.doesNotMatch(JSON.stringify(result.diagnostics), /example|q|no-url/);
 });
 
 test('Tavily handles missing key, empty results and malformed responses', async () => {
