@@ -9,6 +9,12 @@ const NETWORK_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNR
 const ALLOWED_CODES = new Set([...NETWORK_CODES, 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_SOCKET', 'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'SELF_SIGNED_CERT_IN_CHAIN', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'ERR_TLS_CERT_ALTNAME_INVALID']);
 const TLS_CODES = new Set(['CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'SELF_SIGNED_CERT_IN_CHAIN', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'ERR_TLS_CERT_ALTNAME_INVALID']);
 const MAX_CAUSE_DEPTH = 6;
+const errorClass = (error) => {
+  if (error?.name === 'AggregateError' || error instanceof AggregateError) return 'AggregateError';
+  if (error?.name === 'TypeError' || error instanceof TypeError) return 'TypeError';
+  if (error?.name === 'Error' || error instanceof Error) return 'Error';
+  return 'Other';
+};
 const timeoutValue = (value, fallback = 15_000) => {
   if (value == null || value === '') return fallback;
   const n = Number(value);
@@ -16,26 +22,32 @@ const timeoutValue = (value, fallback = 15_000) => {
   return n;
 };
 const networkDiagnostic = (error) => {
-  const seen = new Set(); const queue = [{ node: error, depth: 0 }]; let found = null;
-  while (queue.length && !found) {
+  const seen = new Set(); const queue = [{ node: error, depth: 0 }]; let found = null; let maxDepth = 0; let unrecognizedCodePresent = false;
+  while (queue.length) {
     const { node, depth } = queue.shift();
     if (!node || (typeof node !== 'object' && typeof node !== 'function') || depth > MAX_CAUSE_DEPTH || seen.has(node)) continue;
     seen.add(node);
+    maxDepth = Math.max(maxDepth, depth);
     const name = node.name === 'AbortError' || node.name === 'TimeoutError' ? node.name : null;
-    const code = typeof node.code === 'string' && ALLOWED_CODES.has(node.code) ? node.code : null;
-    if (name || code) { found = { name, code, depth, type: name || (TLS_CODES.has(code) ? 'tls' : 'network') }; break; }
+    const rawCode = typeof node.code === 'string' ? node.code : null;
+    if (rawCode && !ALLOWED_CODES.has(rawCode)) unrecognizedCodePresent = true;
+    const code = rawCode && ALLOWED_CODES.has(rawCode) ? rawCode : null;
+    if (!found && (name || code)) found = { name, code, depth, type: name || (TLS_CODES.has(code) ? 'tls' : 'network') };
     if (node.cause && (typeof node.cause === 'object' || typeof node.cause === 'function')) queue.push({ node: node.cause, depth: depth + 1 });
     if (Array.isArray(node.errors)) for (const nested of node.errors) if (nested && (typeof nested === 'object' || typeof nested === 'function')) queue.push({ node: nested, depth: depth + 1 });
   }
   const errorName = found?.name || (error?.name === 'Error' ? 'Error' : 'UnknownError');
   const networkCode = found?.code || null;
   const category = found?.name ? 'timeout' : found?.code && TLS_CODES.has(found.code) ? 'tls_failure' : found?.code ? 'network_failure' : 'provider_unavailable';
-  return { errorName, networkCode, category, ...(found && found.depth > 0 ? { causeDepth: found.depth, causeType: found.type } : {}) };
+  return { errorName, networkCode, category, fetchErrorClass: errorClass(error), causeDepth: found?.depth ?? maxDepth, unrecognizedCodePresent, ...(found && found.depth > 0 ? { causeType: found.type } : {}) };
 };
-const safeDiagnostic = ({ category = 'provider_unavailable', status = null, errorName = null, networkCode = null, timeout = false, responseParseError = false, failurePhase = 'UNKNOWN', causeDepth = null, causeType = null } = {}) => ({
+const safeDiagnostic = ({ category = 'provider_unavailable', status = null, errorName = null, networkCode = null, fetchErrorClass = null, causeDepth = null, unrecognizedCodePresent = null, timeout = false, responseParseError = false, failurePhase = 'UNKNOWN', causeType = null } = {}) => ({
   provider: 'tavily', operation: 'discover', normalizedCategory: category,
   ...(Number.isInteger(status) ? { httpStatus: status } : {}),
   errorName: errorName || null, networkCode: networkCode || null,
+  ...(typeof fetchErrorClass === 'string' && ['TypeError', 'Error', 'AggregateError', 'Other'].includes(fetchErrorClass) ? { fetchErrorClass } : {}),
+  ...(Number.isInteger(causeDepth) && causeDepth >= 0 && causeDepth <= MAX_CAUSE_DEPTH ? { causeDepth } : {}),
+  ...(typeof unrecognizedCodePresent === 'boolean' ? { unrecognizedCodePresent } : {}),
   failurePhase: ['FETCH_FAILURE', 'RESPONSE_READ_FAILURE', 'JSON_PARSE_FAILURE', 'HTTP_ERROR', 'UNKNOWN'].includes(failurePhase) ? failurePhase : 'UNKNOWN',
   ...(Number.isInteger(causeDepth) && causeDepth > 0 ? { causeDepth } : {}), ...(causeType === 'network' || causeType === 'tls' ? { causeType } : {}),
   ...(timeout ? { timeout: true } : {}), ...(responseParseError ? { responseParseError: true } : {}),

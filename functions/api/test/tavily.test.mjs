@@ -39,6 +39,38 @@ test('Tavily preserves only allowlisted network diagnostics', async () => {
   await assert.rejects(() => unknown.discover(['q']), (e) => e.details.diagnostic.networkCode === null);
 });
 
+test('Tavily safely classifies fetch exception classes and unknown codes', async () => {
+  const cases = [
+    { make: () => new TypeError('synthetic'), expected: { fetchErrorClass: 'TypeError', causeDepth: 0, unrecognizedCodePresent: false } },
+    { make: () => { const e = new TypeError('synthetic'); e.code = 'ENOTFOUND'; return e; }, expected: { fetchErrorClass: 'TypeError', networkCode: 'ENOTFOUND', causeDepth: 0, unrecognizedCodePresent: false } },
+    { make: () => { const e = new TypeError('synthetic'); e.code = 'PRIVATE_CODE'; return e; }, expected: { fetchErrorClass: 'TypeError', causeDepth: 0, unrecognizedCodePresent: true } },
+    { make: () => new AggregateError([Object.assign(new Error('synthetic'), { code: 'ECONNRESET' })], 'synthetic'), expected: { fetchErrorClass: 'AggregateError', networkCode: 'ECONNRESET', causeDepth: 1, unrecognizedCodePresent: false } },
+    { make: () => Object.assign(new Error('synthetic'), { code: 'CERT_HAS_EXPIRED' }), expected: { fetchErrorClass: 'Error', networkCode: 'CERT_HAS_EXPIRED', causeDepth: 0, unrecognizedCodePresent: false } },
+    { make: () => Object.assign(new Error('synthetic'), { name: 'AbortError' }), expected: { fetchErrorClass: 'Error', causeDepth: 0, unrecognizedCodePresent: false } },
+  ];
+  for (const item of cases) {
+    const p = createTavilyProvider({ env: { TAVILY_API_KEY: 'synthetic' }, fetchImpl: async () => { throw item.make(); } });
+    await assert.rejects(() => p.discover(['q']), (e) => Object.entries(item.expected).every(([key, value]) => e.details.diagnostic[key] === value));
+  }
+});
+
+test('Tavily bounds diagnostic cause traversal and handles cycles', async () => {
+  const root = new TypeError('synthetic'); let current = root;
+  for (let i = 0; i < 10; i++) { current.cause = new Error('synthetic'); current = current.cause; }
+  current.cause = root;
+  const p = createTavilyProvider({ env: { TAVILY_API_KEY: 'synthetic' }, fetchImpl: async () => { throw root; } });
+  await assert.rejects(() => p.discover(['q']), (e) => e.details.diagnostic.fetchErrorClass === 'TypeError' && e.details.diagnostic.causeDepth === 6 && e.details.diagnostic.unrecognizedCodePresent === false);
+});
+
+test('Tavily scans all aggregate branches for unrecognized codes', async () => {
+  const aggregate = new AggregateError([
+    Object.assign(new Error('synthetic'), { code: 'ECONNRESET' }),
+    Object.assign(new Error('synthetic'), { code: 'UNRECOGNIZED_CODE' }),
+  ], 'synthetic');
+  const p = createTavilyProvider({ env: { TAVILY_API_KEY: 'synthetic' }, fetchImpl: async () => { throw aggregate; } });
+  await assert.rejects(() => p.discover(['q']), (e) => e.details.diagnostic.networkCode === 'ECONNRESET' && e.details.diagnostic.unrecognizedCodePresent === true);
+});
+
 test('Tavily applies bounded default and configured timeouts without retry', async () => {
   const signals = [];
   const p = createTavilyProvider({ env: { TAVILY_API_KEY: 'synthetic', TAVILY_TIMEOUT_MS: '1200' }, fetchImpl: async (_url, init) => { signals.push(init.signal); return res({ results: [] }); } });

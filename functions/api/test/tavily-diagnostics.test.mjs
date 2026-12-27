@@ -19,7 +19,7 @@ test('Tavily diagnostics are safe and allowlisted for network and response failu
   for (const [label, failure, category] of cases) {
     const p = createTavilyProvider({ env, fetchImpl: async () => { throw failure; } });
     await assert.rejects(() => p.discover(['synthetic query']), (e) => {
-      assert.equal(e.code, category); assert.deepEqual(e.details.diagnostic, { provider: 'tavily', operation: 'discover', normalizedCategory: category, errorName: label === 'AbortError' || label === 'TimeoutError' ? label : 'Error', networkCode: label === 'AbortError' || label === 'TimeoutError' ? null : label, failurePhase: 'FETCH_FAILURE', ...(label === 'AbortError' || label === 'TimeoutError' ? { timeout: true } : {}) });
+      assert.equal(e.code, category); assert.deepEqual(e.details.diagnostic, { provider: 'tavily', operation: 'discover', normalizedCategory: category, errorName: label === 'AbortError' || label === 'TimeoutError' ? label : 'Error', networkCode: label === 'AbortError' || label === 'TimeoutError' ? null : label, fetchErrorClass: 'Error', causeDepth: 0, unrecognizedCodePresent: false, failurePhase: 'FETCH_FAILURE', ...(label === 'AbortError' || label === 'TimeoutError' ? { timeout: true } : {}) });
       assert.doesNotMatch(JSON.stringify(e), /synthetic-secret|synthetic query|secret query/); return true;
     });
   }
