@@ -42,8 +42,12 @@ export default async function newView({ el, user, navigate }) {
       const data = Object.fromEntries(new FormData(f));
       const org = await api('orgCreate', data);
       if (org.existing) { toast(t('new.existing')); navigate(`/org/${org.id}`); return; }
-      const run = await api('runStart', { orgId: org.id, lang: data.lang });
-      navigate(`/org/${org.id}/run/${run.id}`);
+      const job = await api('jobCreate', {
+        orgId: org.id,
+        lang: data.lang,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      navigate(`/org/${org.id}/run/${job.researchRunId}`);
     } catch (err) {
       toast(err.message, true);
       btn.disabled = false;
