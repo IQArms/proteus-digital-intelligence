@@ -64,6 +64,9 @@ function bindLang() {
 function shell() {
   const path = location.pathname;
   const navLink = (href, key, ic, active) => `<a href="${href}" data-link class="${active ? 'active' : ''}">${icon(ic)}<span>${esc(t(key))}</span></a>`;
+  const localAiConsole = ['localhost', '127.0.0.1'].includes(location.hostname)
+    ? `<a href="http://127.0.0.1:8090/" target="_blank" rel="noopener" class="local-ai-link">${icon('sparkles')}<span>${esc(t('nav.aiConsole'))}</span></a>`
+    : '';
   app.innerHTML = `
     <div class="shell">
       <aside class="side" id="side">
@@ -72,6 +75,7 @@ function shell() {
           <div class="nav-label">${esc(t('nav.workspace'))}</div>
           ${navLink('/', 'nav.registry', 'registry', path === '/' || path.startsWith('/org/'))}
           ${navLink('/new', 'nav.new', 'plus', path === '/new')}
+          ${localAiConsole}
           <div class="nav-label">${esc(t('nav.admin'))}</div>
           ${navLink('/settings', 'nav.settings', 'settings', path === '/settings')}
         </nav>

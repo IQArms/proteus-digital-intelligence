@@ -6,6 +6,7 @@ export default {
   'nav.new': 'Új digitális feltárás',
   'nav.admin': 'Adminisztráció',
   'nav.settings': 'Beállítások',
+  'nav.aiConsole': 'AI kutatási konzol',
   'nav.signout': 'Kijelentkezés',
   'nav.menu': 'Menü',
 

@@ -58,6 +58,7 @@ h3 { font-size: 1.05rem; }
 .nav a svg { width: 16px; height: 16px; flex: none; opacity: .8; }
 .nav a:hover { background: rgba(255,255,255,.06); color: #fff; }
 .nav a.active { background: rgba(255,255,255,.08); border-left-color: var(--signal); color: #fff; }
+.nav a.local-ai-link { color: #9dc7ff; }
 .side-foot { margin-top: auto; font-size: .8rem; color: #9aa8bf; display: flex; flex-direction: column; gap: .6rem; }
 .lang { display: flex; gap: 4px; }
 .lang button { flex: 1; background: transparent; border: 1px solid #3a4a66; color: #dfe5ef; padding: .3rem; border-radius: var(--radius); cursor: pointer; font: 500 .75rem var(--mono); }

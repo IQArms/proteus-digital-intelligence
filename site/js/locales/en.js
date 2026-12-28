@@ -6,6 +6,7 @@ export default {
   'nav.new': 'New digital discovery',
   'nav.admin': 'Administration',
   'nav.settings': 'Settings',
+  'nav.aiConsole': 'AI research console',
   'nav.signout': 'Sign out',
   'nav.menu': 'Menu',
 
