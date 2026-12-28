@@ -20,6 +20,8 @@ function equalSecret(actual, expected) {
 export function createMcpServer({ env = process.env, health = () => ({ ok: true }), fetchImpl = fetch, codexHealth = defaultCodexHealth, codexReview = defaultCodexReview, codexDiffReview = defaultCodexDiffReview } = {}) {
   const token = env.MCP_ACCESS_TOKEN || '';
   const ollamaUrl = env.OLLAMA_API_URL || 'http://127.0.0.1:11434';
+  const proteusApiUrl = (env.PROTEUS_API_URL || 'http://127.0.0.1:8787').replace(/\/$/, '');
+  const proteusApiToken = env.PROTEUS_API_TOKEN || '';
   const tools = [{
     name: 'proteus_health',
     description: 'Read-only health check for the PROTEUS local service.',
@@ -40,7 +42,23 @@ export function createMcpServer({ env = process.env, health = () => ({ ok: true 
     name: 'ollama_generate',
     description: 'Generate text with the configured local Ollama model.',
     inputSchema: { type: 'object', properties: { model: { type: 'string', minLength: 1, maxLength: 80 }, prompt: { type: 'string', minLength: 1, maxLength: 12000 } }, required: ['model', 'prompt'], additionalProperties: false },
+  }, {
+    name: 'research_job_create',
+    description: 'Create one authenticated PROTEUS research job through the existing job API. Does not retry or auto-approve.',
+    inputSchema: { type: 'object', properties: { orgId: { type: 'string', minLength: 1, maxLength: 160 }, categories: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 80 }, minItems: 1, maxItems: 10 }, lang: { type: 'string', enum: ['hu', 'en'] }, pilot: { type: 'boolean' }, idempotencyKey: { type: 'string', minLength: 8, maxLength: 160 } }, required: ['orgId', 'categories', 'lang', 'idempotencyKey'], additionalProperties: false },
+  }, {
+    name: 'research_job_status',
+    description: 'Read one authenticated PROTEUS research job status.',
+    inputSchema: { type: 'object', properties: { jobId: { type: 'string', minLength: 1, maxLength: 160 } }, required: ['jobId'], additionalProperties: false },
   }];
+
+  async function callProteus(action, args) {
+    if (!proteusApiToken) throw new Error('PROTEUS_API_TOKEN is not configured');
+    const upstream = await fetchImpl(proteusApiUrl, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${proteusApiToken}` }, body: JSON.stringify({ action, ...args }) });
+    let body = null; try { body = await upstream.json(); } catch { body = null; }
+    if (!upstream.ok) throw new Error(body?.error || 'PROTEUS API request failed');
+    return body;
+  }
 
   return http.createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
@@ -111,6 +129,14 @@ export function createMcpServer({ env = process.env, health = () => ({ ok: true 
           }
         } catch { response = error(message.id, -32001, 'Ollama unavailable'); }
       }
+    } else if (message.method === 'tools/call' && message.params?.name === 'research_job_create') {
+      const args = message.params.arguments || {};
+      if (typeof args.orgId !== 'string' || !Array.isArray(args.categories) || !args.categories.length || !['hu', 'en'].includes(args.lang) || typeof args.idempotencyKey !== 'string' || args.idempotencyKey.length < 8) response = error(message.id, -32602, 'orgId, categories, lang and idempotencyKey are required');
+      else try { response = json(message.id, { content: [{ type: 'text', text: JSON.stringify(await callProteus('jobCreate', args)) }], isError: false }); } catch { response = error(message.id, -32002, 'PROTEUS job creation failed'); }
+    } else if (message.method === 'tools/call' && message.params?.name === 'research_job_status') {
+      const args = message.params.arguments || {};
+      if (typeof args.jobId !== 'string' || !args.jobId.trim()) response = error(message.id, -32602, 'jobId is required');
+      else try { response = json(message.id, { content: [{ type: 'text', text: JSON.stringify(await callProteus('jobGet', args)) }], isError: false }); } catch { response = error(message.id, -32002, 'PROTEUS job status request failed'); }
     } else if (message.method === 'tools/call') {
       response = error(message.id, -32602, 'Unknown tool');
     } else {
