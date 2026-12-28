@@ -4,6 +4,9 @@ process.env.STORE_BACKEND = 'memory';
 process.env.STORAGE_BUCKET = 'test-bucket';
 process.env.ADMIN_ACCESS_KEY = 'synthetic-admin-key-for-tests-only';
 process.env.OPENKBS_API_KEY = 'synthetic';
+// This fixture mocks the OpenKBS proxy contract, so isolate it from any
+// developer-machine provider selection (for example AI_PROVIDER=gemini).
+process.env.AI_PROVIDER = 'openkbs';
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
