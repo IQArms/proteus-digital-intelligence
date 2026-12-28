@@ -80,13 +80,23 @@ async def ollama(model: str, prompt: str) -> str:
         return content[:20_000]
 
 
-def codex(prompt: str) -> str:
-    full = ("Approved local decisions:\n" + context() + "\n\n" if context() else "") + prompt
+def codex(prompt: str, model: str) -> str:
+    # Keep Codex requests self-contained; do not feed prior decisions back into
+    # the CLI conversation, which can create recursive context and ambiguity.
+    full = prompt
+    codex_entry = Path(os.getenv("CODEX_ENTRYPOINT", str(Path.home() / "AppData/Roaming/npm/node_modules/@openai/codex/bin/codex.js")))
+    command = ["node", str(codex_entry), "exec", "--sandbox", "read-only",
+               "-c", "approval_policy=never", "--model", model,
+               "--skip-git-repo-check", full]
     result = subprocess.run(
-        ["codex", "exec", "--sandbox", "read-only", full],
+        command,
         cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=180, check=False,
     )
     if result.returncode:
+        diagnostics = [line.strip() for line in result.stderr.splitlines() if line.strip()]
+        combined = diagnostics + [line.strip() for line in result.stdout.splitlines() if line.strip()]
+        safe_diagnostic = " | ".join(combined[:12])[:2000] or "no diagnostic"
+        print(f"Codex CLI failed: returncode={result.returncode}; diagnostic={safe_diagnostic}", flush=True)
         raise RuntimeError("Codex CLI failed")
     return result.stdout[-20_000:]
 
@@ -106,7 +116,7 @@ def tasks(x_mini_kraiken_token: str | None = Header(default=None)):
 async def create(payload: TaskCreate, x_mini_kraiken_token: str | None = Header(default=None)):
     auth(x_mini_kraiken_token)
     try:
-        proposal = await ollama(payload.model, payload.prompt) if payload.agent == "ollama" else codex(payload.prompt)
+        proposal = await ollama(payload.model, payload.prompt) if payload.agent == "ollama" else codex(payload.prompt, payload.model)
     except Exception as exc:
         raise HTTPException(status_code=502, detail="Agent invocation failed") from exc
     data = load()
