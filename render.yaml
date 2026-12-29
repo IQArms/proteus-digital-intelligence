@@ -1,0 +1,51 @@
+services:
+  - type: web
+    name: proteus-pillar2-api
+    runtime: node
+    rootDir: functions/api
+    buildCommand: npm ci
+    startCommand: node server.mjs
+    healthCheckPath: /ready
+    envVars:
+      - key: NODE_VERSION
+        value: "26"
+      - key: STORAGE_BACKEND
+        value: postgres
+      - key: AI_PROVIDER
+        value: gemini
+      - key: SEARCH_PROVIDER
+        value: tavily
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: ADMIN_ACCESS_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        value: https://proteusecosystemplatform.onrender.com
+
+  - type: worker
+    name: proteus-pillar2-worker
+    runtime: node
+    rootDir: functions/api
+    buildCommand: npm ci
+    startCommand: node worker.mjs
+    envVars:
+      - key: NODE_VERSION
+        value: "26"
+      - key: STORAGE_BACKEND
+        value: postgres
+      - key: AI_PROVIDER
+        value: gemini
+      - key: SEARCH_PROVIDER
+        value: tavily
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: ADMIN_ACCESS_KEY
+        sync: false
