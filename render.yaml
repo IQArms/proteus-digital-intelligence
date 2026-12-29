@@ -1,0 +1,50 @@
+services:
+  - type: web
+    name: proteus-pillar2-api
+    runtime: node
+    repo: https://github.com/IQArms/proteus-digital-intelligence.git
+    branch: master
+    rootDir: functions/api
+    buildCommand: npm install --omit=dev
+    startCommand: node server.mjs
+    envVars:
+      - key: STORAGE_BACKEND
+        value: postgres
+      - key: DATABASE_URL
+        sync: false
+      - key: AI_PROVIDER
+        sync: false
+      - key: SEARCH_PROVIDER
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: PILLAR2_SERVICE_TOKEN
+        sync: false
+      - key: CORS_ORIGINS
+        value: https://proteus-digital-intelligence.vercel.app,https://proteusecosystemplatform.onrender.com
+
+  - type: worker
+    name: proteus-pillar2-worker
+    runtime: node
+    repo: https://github.com/IQArms/proteus-digital-intelligence.git
+    branch: master
+    rootDir: functions/api
+    buildCommand: npm install --omit=dev
+    startCommand: node worker.mjs
+    envVars:
+      - key: STORAGE_BACKEND
+        value: postgres
+      - key: DATABASE_URL
+        sync: false
+      - key: AI_PROVIDER
+        sync: false
+      - key: SEARCH_PROVIDER
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: PILLAR2_SERVICE_TOKEN
+        sync: false
