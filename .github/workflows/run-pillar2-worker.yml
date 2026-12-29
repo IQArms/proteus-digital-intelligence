@@ -1,0 +1,24 @@
+name: Run Pillar 2 worker
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Vercel worker
+        env:
+          PILLAR2_VERCEL_URL: ${{ secrets.PILLAR2_VERCEL_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          test -n "$PILLAR2_VERCEL_URL"
+          test -n "$CRON_SECRET"
+          curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$PILLAR2_VERCEL_URL/api/worker"
