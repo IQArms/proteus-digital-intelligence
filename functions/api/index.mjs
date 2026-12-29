@@ -159,7 +159,8 @@ const actions = {
     if (!user?.serviceActor) need(user, 'manage');
     const externalRef = clean(b.externalRef, 120);
     const name = clean(b.name, 200);
-    const website = normalizeWebsite(clean(b.website, 300) || '');
+    const rawWebsite = clean(b.website, 300);
+    const website = rawWebsite ? normalizeWebsite(rawWebsite) : null;
     if (!externalRef || !name) throw new HttpError(400, 'externalRef and name are required');
     const existing = (await listJson(keys.orgsPrefix())).find((candidate) => candidate?.externalRef === externalRef);
     if (existing) return { ...existing, existing: true };
@@ -172,7 +173,8 @@ const actions = {
     need(user, 'create_org');
     const name = clean(b.name, 200);
     if (!name) throw new HttpError(400, 'Organization name is required');
-    const website = normalizeWebsite(clean(b.website, 300) || '');
+    const rawWebsite = clean(b.website, 300);
+    const website = rawWebsite ? normalizeWebsite(rawWebsite) : null;
     const existing = (await listJson(keys.orgsPrefix())).find((o) => o?.website === website);
     if (existing) return { ...existing, existing: true };
     const org = {
