@@ -147,6 +147,14 @@ const actions = {
     const orgs = (await listJson(keys.orgsPrefix())).filter((o) => o && canAccessOrg(user, o.id));
     return orgs.sort((a, b) => (b.lastRunAt || b.createdAt).localeCompare(a.lastRunAt || a.createdAt));
   },
+  async orgResolve(user, b) {
+    if (!user?.serviceActor) need(user, 'read');
+    const externalRef = clean(b.externalRef, 120);
+    if (!externalRef) throw new HttpError(400, 'externalRef is required');
+    const org = (await listJson(keys.orgsPrefix())).find((candidate) => candidate?.externalRef === externalRef);
+    if (!org) throw new HttpError(404, 'Organization externalRef not found');
+    return org;
+  },
   async orgCreate(user, b) {
     need(user, 'create_org');
     const name = clean(b.name, 200);
