@@ -155,6 +155,19 @@ const actions = {
     if (!org) throw new HttpError(404, 'Organization externalRef not found');
     return org;
   },
+  async orgEnsure(user, b) {
+    if (!user?.serviceActor) need(user, 'manage');
+    const externalRef = clean(b.externalRef, 120);
+    const name = clean(b.name, 200);
+    const website = normalizeWebsite(clean(b.website, 300) || '');
+    if (!externalRef || !name) throw new HttpError(400, 'externalRef and name are required');
+    const existing = (await listJson(keys.orgsPrefix())).find((candidate) => candidate?.externalRef === externalRef);
+    if (existing) return { ...existing, existing: true };
+    const org = { id: newId('org'), name, website, country: clean(b.country, 80), sector: clean(b.sector, 120), orgType: clean(b.orgType, 120), externalRef, createdAt: new Date().toISOString(), createdBy: { id: user.id, name: user.name }, lastRunId: null, lastRunAt: null };
+    await writeJson(keys.org(org.id), org, { createOnly: true });
+    await audit(org.id, user, 'organization_linked_from_proteus', { externalRef, source: 'PROTEUS Ecosystem Platform' });
+    return org;
+  },
   async orgCreate(user, b) {
     need(user, 'create_org');
     const name = clean(b.name, 200);
