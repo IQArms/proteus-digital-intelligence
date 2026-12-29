@@ -14,6 +14,12 @@ export function readiness(env = process.env) {
   else if (backend === 'sqlite' && !env.SQLITE_DB_PATH) missing.push('SQLITE_DB_PATH');
   else if (backend !== 'openkbs' && backend !== 's3' && backend !== 'sqlite' && backend !== 'postgres' && backend !== 'neon') missing.push('STORAGE_BACKEND');
   if ((backend === 'postgres' || backend === 'neon') && !env.DATABASE_URL) missing.push('DATABASE_URL');
+  if (backend === 'postgres' || backend === 'neon') {
+    if (!env.AI_PROVIDER) missing.push('AI_PROVIDER');
+    if (!env.SEARCH_PROVIDER) missing.push('SEARCH_PROVIDER');
+    if (env.AI_PROVIDER === 'gemini' && !env.GEMINI_API_KEY) missing.push('GEMINI_API_KEY');
+    if (env.SEARCH_PROVIDER === 'tavily' && !env.TAVILY_API_KEY) missing.push('TAVILY_API_KEY');
+  }
   if (backend === 's3' && env.S3_SUPPORTS_CONDITIONAL_WRITES !== 'true') missing.push('S3_SUPPORTS_CONDITIONAL_WRITES');
   if ((env.AI_PROVIDER || 'openkbs') === 'openkbs' && !env.OPENKBS_API_KEY) missing.push('OPENKBS_API_KEY');
   return { ready: missing.length === 0, missing };
