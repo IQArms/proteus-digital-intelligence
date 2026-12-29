@@ -2,7 +2,12 @@
   "name": "proteus2035-pillar2-api",
   "type": "module",
   "private": true,
-  "scripts": { "test": "node --test test/*.test.mjs", "start:server": "node server.mjs", "start:worker": "node worker.mjs" },
-  "dependencies": {},
-  "devDependencies": {}
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start:server": "node server.mjs",
+    "start:worker": "node worker.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
 }
