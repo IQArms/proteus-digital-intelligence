@@ -350,8 +350,8 @@ export const handler = async (event) => {
   const origin = event.headers?.origin || event.headers?.Origin || '';
   if (method === 'OPTIONS') return { statusCode: 204, headers: corsHeaders(origin), body: '' };
   try {
-    const localSqlite = (process.env.STORAGE_BACKEND || '') === 'sqlite' && !!process.env.SQLITE_DB_PATH;
-    if (!process.env.STORAGE_BUCKET && !localSqlite) throw new HttpError(503, 'Storage is not configured');
+    const storage = storageConfig();
+    if (!storage.ready) throw new HttpError(503, 'Storage is not configured');
     let body;
     try { body = event.body ? JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString() : event.body) : {}; }
     catch { throw new HttpError(400, 'Malformed JSON request body'); }
