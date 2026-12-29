@@ -24,6 +24,14 @@ export async function authenticate(event) {
   const h = event.headers || {};
   const token = (h.authorization || h.Authorization || '').replace(/^Bearer\s+/i, '').trim();
   if (!token) return null;
+  const serviceToken = process.env.PILLAR2_SERVICE_TOKEN;
+  if (serviceToken && safeEqual(token, serviceToken)) {
+    const actorId = h['x-proteus-user-id'] || h['X-Proteus-User-Id'];
+    const actorRole = h['x-proteus-role'] || h['X-Proteus-Role'];
+    const organizationId = h['x-proteus-organization-id'] || h['X-Proteus-Organization-Id'];
+    if (!actorId || !ROLES.includes(actorRole) || !organizationId) return null;
+    return { id: String(actorId), name: String(h['x-proteus-user-name'] || h['X-Proteus-User-Name'] || actorId), role: actorRole, orgIds: [String(organizationId)], serviceActor: true };
+  }
   const admin = process.env.ADMIN_ACCESS_KEY;
   if (admin && safeEqual(token, admin)) {
     return { id: 'admin', name: 'Platform Administrator', role: 'admin', orgIds: null };
