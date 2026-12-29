@@ -31,14 +31,5 @@ jobs:
           aws-access-key-id: ${{ secrets.PROTEUS_AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.PROTEUS_AWS_SECRET_ACCESS_KEY }}
           aws-region: eu-central-1
-      - name: Configure Neon runtime
-        env:
-          DATABASE_URL: ${{ secrets.PROTEUS_DATABASE_URL }}
-          FUNCTION_NAME: ${{ secrets.PILLAR2_LAMBDA_FUNCTION_NAME }}
-        run: |
-          test -n "$DATABASE_URL"
-          CURRENT=$(aws lambda get-function-configuration --function-name "$FUNCTION_NAME" --query 'Environment.Variables' --output json)
-          UPDATED=$(jq --arg db "$DATABASE_URL" '. + {STORAGE_BACKEND: "neon", DATABASE_URL: $db}' <<< "$CURRENT")
-          aws lambda update-function-configuration --function-name "$FUNCTION_NAME" --environment "Variables=$UPDATED"
       - name: Update Lambda function code
         run: aws lambda update-function-code --function-name "${{ secrets.PILLAR2_LAMBDA_FUNCTION_NAME }}" --zip-file fileb://pillar2-api.zip --publish
