@@ -4,6 +4,15 @@ const TOKEN_KEY = 'proteus.token';
 export const getToken = () => sessionStorage.getItem(TOKEN_KEY);
 export const setToken = (t) => (t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY));
 
+export async function exchangeSsoFromUrl() {
+  const token = new URLSearchParams(location.search).get('sso');
+  if (!token) return false;
+  const r = await fetch(API_BASE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ssoExchange', token }) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || !data.token) throw new ApiError(r.status || 401, data.error || 'SSO exchange failed');
+  setToken(data.token); history.replaceState({}, '', location.pathname + location.hash); return true;
+}
+
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }

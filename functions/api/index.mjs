@@ -5,7 +5,7 @@
  * Auth: Authorization: Bearer <access token>. See docs/API.md.
  */
 import { getJson, getJsonWithEtag, putJson, writeJson, listJson, keys, newId, audit, storageConfig, ConcurrentModificationError } from './lib/store.mjs';
-import { authenticate, can, canAccessOrg, createUser, listUsers, setUserDisabled, ROLES } from './lib/auth.mjs';
+import { authenticate, can, canAccessOrg, createUser, listUsers, setUserDisabled, exchangeSsoToken, ROLES } from './lib/auth.mjs';
 import { DEFAULT_SETTINGS, selectCategories } from './lib/categories.mjs';
 import { startRun, runNextStep, retryStep, isLegacyRun, METHODOLOGY_VERSION } from './lib/engine.mjs';
 import { capabilityMap, exportJson, exportCsv, exportHypothesesCsv, SCHEMA_VERSION } from './lib/profile.mjs';
@@ -356,6 +356,11 @@ export const handler = async (event) => {
     try { body = event.body ? JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString() : event.body) : {}; }
     catch { throw new HttpError(400, 'Malformed JSON request body'); }
     if (body.action === 'health') return json({ ok: true, adminConfigured: !!process.env.ADMIN_ACCESS_KEY }, 200, origin);
+    if (body.action === 'ssoExchange') {
+      if (typeof body.token !== 'string') throw new HttpError(400, 'SSO token required');
+      try { return json({ ok: true, ...(await exchangeSsoToken(body.token)) }, 200, origin); }
+      catch (e) { throw new HttpError(401, e.message || 'SSO exchange failed'); }
+    }
     const user = await authenticate(event);
     if (!user) throw new HttpError(401, 'Valid access token required');
     const fn = actions[body.action];

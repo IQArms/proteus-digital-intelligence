@@ -38,6 +38,8 @@ const aws = () => (s3p ||= (requireStorage(), import('@aws-sdk/client-s3').then(
 export const keys = {
   settings: () => 'settings.json',
   users: () => 'users.json',
+  ssoNonce: (nonce) => `sso/nonces/${nonce}.json`,
+  ssoSession: (tokenHash) => `sso/sessions/${tokenHash}.json`,
   org: (orgId) => `orgs/${orgId}.json`,
   orgsPrefix: () => 'orgs/',
   run: (orgId, runId) => `runs/${orgId}/${runId}.json`,

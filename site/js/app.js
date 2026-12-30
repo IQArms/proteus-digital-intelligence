@@ -1,4 +1,4 @@
-import { api, getToken, setToken } from './api.js';
+import { api, exchangeSsoFromUrl, getToken, setToken } from './api.js';
 import { t, getLang, setLang } from './i18n.js';
 import { esc, icon, toast } from './ui.js';
 import registryView from './views/registry.js';
@@ -138,4 +138,5 @@ window.addEventListener('popstate', render);
 window.addEventListener('proteus:unauthorized', () => { if (state.user) { setToken(null); state.user = null; loginScreen(); toast(t('login.invalid'), true); } });
 
 if (getToken()) boot().catch(() => { setToken(null); loginScreen(); });
+else if (new URLSearchParams(location.search).has('sso')) exchangeSsoFromUrl().then(() => boot()).catch((e) => { app.innerHTML = `<div class="login"><section class="card"><h2>SSO bejelentkezés sikertelen</h2><p>${esc(e.message)}</p></section></div>`; });
 else loginScreen();
