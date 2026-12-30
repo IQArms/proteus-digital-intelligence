@@ -231,7 +231,8 @@ const actions = {
     let selection;
     try { selection = selectCategories(settings, { categories: b.categories, pilot: b.pilot === true }); }
     catch (e) { throw new HttpError(400, e.message); }
-    const run = await startRun(org, user, { ...settings, categories: selection.categories }, b.lang === 'hu' ? 'hu' : 'en', { categories: selection.categories, pilot: selection.pilot });
+    const researchWebsites = Array.isArray(b.researchWebsites) ? b.researchWebsites.map((url) => normalizeWebsite(clean(url, 300))).filter((url, i, all) => all.indexOf(url) === i).slice(0, 10) : [];
+    const run = await startRun(org, user, { ...settings, categories: selection.categories }, b.lang === 'hu' ? 'hu' : 'en', { categories: selection.categories, pilot: selection.pilot, researchWebsites });
     return createJob({ organizationId: org.id, researchRunId: run.id, createdBy: user, provider: process.env.AI_PROVIDER, idempotencyKey: String(b.idempotencyKey) });
   },
   async jobGet(user, b) { const j = await getJob(b.jobId); if (!j) throw new HttpError(410, 'Job not found'); if (!canAccessOrg(user, j.organizationId)) throw new HttpError(403, 'No access to this organization'); return j; },

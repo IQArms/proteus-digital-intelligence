@@ -57,6 +57,7 @@ export async function startRun(org, user, settings, lang, options = {}) {
       pagesPerCategory: r.pagesPerCategory, charsPerPage: r.charsPerPage, semanticValidation: r.semanticValidation !== false,
       maxCreditsPerRun: r.maxCreditsPerRun, maxSitePages: r.maxSitePages, outdatedAfterYears: r.outdatedAfterYears,
       categories: cats.map((c) => c.id),
+      researchWebsites: Array.isArray(options.researchWebsites) ? options.researchWebsites.slice(0, 10) : [],
       pilot: options.pilot === true,
       providerBudget: options.pilot === true ? { tavily: 0, gemini: 0, maxTavily: 1, maxGemini: 3 } : null,
     },
@@ -203,7 +204,9 @@ function quoteHaystack(page, quoteIn) {
 
 // ---------- Steps ----------
 async function stepSite(run, ctx, settings, data) {
-  const res = await (ctx.deps?.retrieveProvider || scanOfficialSite)(ctx.website, { maxPages: run.config.maxSitePages, limitations: run.limitations });
+  const websites = [ctx.website, ...(run.config.researchWebsites || [])].filter(Boolean).filter((url, i, all) => all.indexOf(url) === i);
+  const results = await Promise.all(websites.map((website) => (ctx.deps?.retrieveProvider || scanOfficialSite)(website, { maxPages: run.config.maxSitePages, limitations: run.limitations })));
+  const res = { pages: results.flatMap((item) => item.pages || []), findings: results.flatMap((item) => item.findings || []), home: results[0]?.home || null };
   ctx.identity = buildIdentity(ctx.org, res.home);
   run.identity = ctx.identity;
   const byUrl = new Map();
