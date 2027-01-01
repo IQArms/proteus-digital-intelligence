@@ -204,7 +204,19 @@ function quoteHaystack(page, quoteIn) {
 
 // ---------- Steps ----------
 async function stepSite(run, ctx, settings, data) {
-  const websites = [ctx.website, ...(run.config.researchWebsites || [])].filter(Boolean).filter((url, i, all) => all.indexOf(url) === i);
+  // Older organization records may contain a free-form or stale website value.
+  // A bad legacy value must not abort an otherwise valid research run; only
+  // pass URLs that the retrieval provider can actually fetch.
+  const isUsableWebsite = (value) => {
+    if (typeof value !== 'string' || !value.trim()) return false;
+    try {
+      const url = new URL(value.trim());
+      return /^https?:$/.test(url.protocol) && url.hostname.includes('.');
+    } catch { return false; }
+  };
+  const websites = [ctx.website, ...(run.config.researchWebsites || [])]
+    .filter(isUsableWebsite)
+    .filter((url, i, all) => all.indexOf(url) === i);
   const results = await Promise.all(websites.map((website) => (ctx.deps?.retrieveProvider || scanOfficialSite)(website, { maxPages: run.config.maxSitePages, limitations: run.limitations })));
   const res = { pages: results.flatMap((item) => item.pages || []), findings: results.flatMap((item) => item.findings || []), home: results[0]?.home || null };
   ctx.identity = buildIdentity(ctx.org, res.home);
