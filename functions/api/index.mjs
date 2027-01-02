@@ -163,7 +163,14 @@ const actions = {
     const website = rawWebsite ? normalizeWebsite(rawWebsite) : null;
     if (!externalRef || !name) throw new HttpError(400, 'externalRef and name are required');
     const existing = (await listJson(keys.orgsPrefix())).find((candidate) => candidate?.externalRef === externalRef);
-    if (existing) return { ...existing, existing: true };
+    if (existing) {
+      if (!existing.website && website) {
+        const updated = { ...existing, website };
+        await writeJson(keys.org(existing.id), updated);
+        return { ...updated, existing: true };
+      }
+      return { ...existing, existing: true };
+    }
     const org = { id: newId('org'), name, website, country: clean(b.country, 80), sector: clean(b.sector, 120), orgType: clean(b.orgType, 120), externalRef, createdAt: new Date().toISOString(), createdBy: { id: user.id, name: user.name }, lastRunId: null, lastRunAt: null };
     await writeJson(keys.org(org.id), org, { createOnly: true });
     await audit(org.id, user, 'organization_linked_from_proteus', { externalRef, source: 'PROTEUS Ecosystem Platform' });
