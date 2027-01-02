@@ -30,4 +30,5 @@ jobs:
       - name: Install API dependencies
         run: npm install --omit=dev
       - name: Process queued jobs
-        run: node --input-type=module -e "import { recoverQueuedJobs } from './worker-runtime.mjs'; import { getJson, keys } from './lib/store.mjs'; import { DEFAULT_SETTINGS } from './lib/categories.mjs'; import { defaultProvider } from './lib/provider.mjs'; const settings = await getJson(keys.settings(), {}); const result = await recoverQueuedJobs({ settings: { ...DEFAULT_SETTINGS, ...settings }, provider: defaultProvider }); console.log(JSON.stringify({ ok: true, processed: result.length }, null, 2));"
+        run: |
+          node --input-type=module -e "import { recoverQueuedJobs } from './worker-runtime.mjs'; import { getJson, keys } from './lib/store.mjs'; import { DEFAULT_SETTINGS } from './lib/categories.mjs'; import { defaultProvider } from './lib/provider.mjs'; const settings = await getJson(keys.settings(), {}); const result = await recoverQueuedJobs({ settings: { ...DEFAULT_SETTINGS, ...settings }, provider: defaultProvider }); console.log(JSON.stringify({ ok: true, processed: result.length }, null, 2));"
