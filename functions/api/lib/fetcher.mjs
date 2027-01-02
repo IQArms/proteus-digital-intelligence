@@ -42,17 +42,27 @@ export async function requestPinned(raw, timeoutMs, redirects = 0, deps = {}) {
   if (!/^https?:$/.test(u.protocol) || u.username || u.password || u.port && !['80', '443'].includes(u.port)) throw new Error('Invalid outbound URL');
   if (redirects > MAX_REDIRECTS) throw new Error('Too many redirects');
   const records = await resolvePublic(u.hostname, deps.lookup || dns.lookup);
-  const pinned = records[0];
   const transport = deps.transport || (u.protocol === 'https:' ? https : http);
-  const result = await new Promise((resolve, reject) => {
-    const req = transport.request({ protocol: u.protocol, hostname: u.hostname, port: u.port || undefined, path: `${u.pathname}${u.search}`, method: 'GET', headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5' }, lookup: (_h, _o, cb) => cb(null, pinned.address, pinned.family), servername: u.hostname }, (r) => {
-      const chunks = []; let size = 0;
-      r.on('data', (c) => { size += c.length; if (size <= 2_000_000) chunks.push(c); });
-      r.on('end', () => resolve({ status: r.statusCode || 0, headers: Object.fromEntries(Object.entries(r.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v.join(', ') : v || ''])), text: Buffer.concat(chunks).toString('utf8'), url: raw }));
-    });
-    req.setTimeout(timeoutMs, () => req.destroy(Object.assign(new Error('timeout'), { name: 'AbortError' })));
-    req.on('error', reject); req.end();
-  });
+  let result;
+  let lastError;
+  for (const pinned of records) {
+    try {
+      result = await new Promise((resolve, reject) => {
+        const req = transport.request({ protocol: u.protocol, hostname: u.hostname, port: u.port || undefined, path: `${u.pathname}${u.search}`, method: 'GET', headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5' }, lookup: (_h, _o, cb) => cb(null, pinned.address, pinned.family), servername: u.hostname }, (r) => {
+          const chunks = []; let size = 0;
+          r.on('data', (c) => { size += c.length; if (size <= 2_000_000) chunks.push(c); });
+          r.on('end', () => resolve({ status: r.statusCode || 0, headers: Object.fromEntries(Object.entries(r.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v.join(', ') : v || ''])), text: Buffer.concat(chunks).toString('utf8'), url: raw }));
+        });
+        req.setTimeout(timeoutMs, () => req.destroy(Object.assign(new Error('timeout'), { name: 'AbortError' })));
+        req.on('error', reject); req.end();
+      });
+      break;
+    } catch (error) {
+      lastError = error;
+      if (error?.name === 'AbortError') throw error;
+    }
+  }
+  if (!result) throw lastError || new Error('All public addresses failed');
   if ([301, 302, 303, 307, 308].includes(result.status) && result.headers.location) {
     const next = canonicalUrl(result.headers.location, raw); if (!next) throw new Error('Invalid redirect URL');
     return requestPinned(next, timeoutMs, redirects + 1, deps);
